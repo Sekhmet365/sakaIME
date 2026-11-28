@@ -6,6 +6,9 @@
 #include <array>
 #include <cstdint>
 #include <vector>
+#include <string>
+#include <mutex>
+#include "TipsyEyeAnimation.h"
 
 namespace weasel {
 struct PngAssetSpec {
@@ -40,6 +43,29 @@ struct TipsySkinDescriptor {
 };
 const TipsySkinDescriptor& TipsyDescriptor();
 
+struct EyeTileSpec {
+  PngAssetSpec asset;
+  UINT x, y;
+  const char* animal;
+  const char* pose;
+};
+inline const std::array<EyeTileSpec, 4>& EyeTiles() {
+  static const std::array<EyeTileSpec, 4> tiles{
+      {{{L"animations/eyes/fox_open.png", 355, 123}, 685, 355, "fox", "open"},
+       {{L"animations/eyes/fox_halfclosed.png", 355, 123},
+        685,
+        355,
+        "fox",
+        "halfclosed"},
+       {{L"animations/eyes/dog_open.png", 375, 176}, 1305, 273, "dog", "open"},
+       {{L"animations/eyes/dog_halfclosed.png", 375, 176},
+        1305,
+        273,
+        "dog",
+        "halfclosed"}}};
+  return tiles;
+}
+
 class PngSkin {
  public:
   // Preparation is called from Refresh, never from ordinary painting.
@@ -47,13 +73,30 @@ class PngSkin {
   bool Upload(ID2D1DeviceContext* context);
   bool Ready(ID2D1DeviceContext* context) const;
   void ClearGpu();
+  bool AnimationReady() const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    return animationReady_;
+  }
+  bool SetEyes(EyeState fox, EyeState dog);
+  void ResetEyes() { SetEyes(EyeState::Closed, EyeState::Closed); }
   void Draw(ID2D1DeviceContext* context, const RECT& panel, float dpiScale);
   void DrawHighlight(ID2D1DeviceContext* context,
                      const RECT& rect,
                      float opacity);
 
  private:
+  mutable std::recursive_mutex mutex_;
   bool Load();
+  bool LoadAnimation();
+  bool SyncCharacter();
+  const std::vector<BYTE>& CharacterPixels() const;
+  std::wstring package_;
+  bool animationAttempted_ = false;
+  bool animationReady_ = false;
+  bool characterDirty_ = false;
+  EyeState fox_ = EyeState::Closed, dog_ = EyeState::Closed;
+  std::array<std::vector<BYTE>, 4> tiles_;
+  std::vector<BYTE> working_;
   bool attempted_ = false;
   bool decoded_ = false;
   ID2D1DeviceContext* context_ = nullptr;

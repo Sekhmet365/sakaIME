@@ -118,6 +118,9 @@ HWND WeaselPanel::hwnd() const {
 }
 
 void WeaselPanel::_StopSkinAnimation() {
+  m_tipsyEyes.Stop();
+  if (m_pD2D)
+    m_pD2D->tipsy.ResetEyes();
   if (m_hWnd && m_sakaTimer) {
     ::KillTimer(m_hWnd, SAKA_ANIMATION_TIMER);
     m_sakaTimer = 0;
@@ -136,13 +139,21 @@ void WeaselPanel::_StopSkinAnimation() {
 void WeaselPanel::_UpdateSkinAnimation() {
   if (!m_hWnd)
     return;
+  const auto skin = m_style.EffectiveAnimatedSkin(m_candidateCount);
+  const bool tipsy = skin == UIStyle::AnimatedSkin::TipsyCouple &&
+                     m_tipsyActive && m_pD2D && m_pD2D->tipsy.AnimationReady();
   const bool animate = ::IsWindowVisible(m_hWnd) && !hide_candidates &&
-                       m_style.EffectiveAnimatedSkin(m_candidateCount) ==
-                           UIStyle::AnimatedSkin::Sakaban;
+                       (skin == UIStyle::AnimatedSkin::Sakaban || tipsy);
   if (!animate) {
     _StopSkinAnimation();
   } else if (!m_sakaTimer) {
-    m_nextBlink = ::GetTickCount64() + 3000;
+    const ULONGLONG now = ::GetTickCount64();
+    if (tipsy) {
+      m_tipsyEyes.Start(now);
+      m_pD2D->tipsy.ResetEyes();
+    } else {
+      m_nextBlink = now + 3000;
+    }
     m_sakaTimer = ::SetTimer(m_hWnd, SAKA_ANIMATION_TIMER, 33, nullptr);
   }
 }
@@ -382,6 +393,7 @@ void WeaselPanel::Refresh() {
     m_layout->DoLayout();
     _ResizeWindow();
   }
+  _UpdateSkinAnimation();
   if (m_preview_mode) {
     if (!m_preview_positioned && !m_preview_detached)
       RepositionPreview();
@@ -1828,6 +1840,18 @@ LRESULT WeaselPanel::MsgHandler(HWND hwnd,
             m_style.EffectiveAnimatedSkin(m_candidateCount) ==
                 UIStyle::AnimatedSkin::Sakaban) {
           InvalidateRect(m_hWnd, nullptr, FALSE);
+        } else if (::IsWindowVisible(m_hWnd) && !hide_candidates &&
+                   m_tipsyActive &&
+                   m_style.EffectiveAnimatedSkin(m_candidateCount) ==
+                       UIStyle::AnimatedSkin::TipsyCouple &&
+                   m_pD2D && m_pD2D->tipsy.AnimationReady()) {
+          if (m_tipsyEyes.Tick(::GetTickCount64()) &&
+              m_pD2D->tipsy.SetEyes(m_tipsyEyes.Fox(), m_tipsyEyes.Dog()))
+            InvalidateRect(m_hWnd, nullptr, FALSE);
+          if (!m_pD2D->tipsy.AnimationReady())
+            _UpdateSkinAnimation();
+        } else {
+          _UpdateSkinAnimation();
         }
         return 0;
       }

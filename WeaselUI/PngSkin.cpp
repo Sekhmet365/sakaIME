@@ -5,6 +5,9 @@
 #include <cmath>
 #include <filesystem>
 #include <string>
+#include <fstream>
+#include <sstream>
+#include <cstring>
 
 #pragma comment(lib, "windowscodecs.lib")
 #pragma comment(lib, "ole32.lib")
@@ -75,6 +78,57 @@ fs::path PackageRoot() {
   return {};
 }
 
+bool Decode(IWICImagingFactory* factory,
+            const fs::path& file,
+            const PngAssetSpec& spec,
+            size_t budget,
+            std::vector<BYTE>& pixels) {
+  ComPtr<IWICBitmapDecoder> decoder;
+  ComPtr<IWICBitmapFrameDecode> frame;
+  ComPtr<IWICFormatConverter> converter;
+  UINT width = 0, height = 0;
+  if (FAILED(factory->CreateDecoderFromFilename(
+          file.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad,
+          &decoder)) ||
+      FAILED(decoder->GetFrame(0, &frame)) ||
+      FAILED(frame->GetSize(&width, &height)) || width != spec.width ||
+      height != spec.height)
+    return false;
+  const size_t bytes = static_cast<size_t>(width) * height * 4;
+  if (bytes > budget)
+    return false;
+  if (FAILED(factory->CreateFormatConverter(&converter)) ||
+      FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
+                                   WICBitmapDitherTypeNone, nullptr, 0,
+                                   WICBitmapPaletteTypeCustom)))
+    return false;
+  pixels.resize(bytes);
+  return SUCCEEDED(converter->CopyPixels(
+      nullptr, width * 4, static_cast<UINT>(bytes), pixels.data()));
+}
+
+bool EyePixel(UINT x, UINT y) {
+  // Approved registration mask support and explicit stationary landmark guards.
+  if ((x >= 1020 && x < 1190 && y >= 375 && y < 650) ||
+      (x >= 1235 && x < 1410 && y >= 445 && y < 655) ||
+      (x >= 1290 && x < 1530 && y >= 348 && y < 548))
+    return false;
+  const std::array<std::array<double, 4>, 4> regions{{{{685, 365, 215, 113}},
+                                                      {{948, 355, 92, 73}},
+                                                      {{1305, 273, 138, 83}},
+                                                      {{1525, 331, 155, 118}}}};
+  for (size_t i = 0; i < regions.size(); ++i) {
+    if ((i == 1 && x >= 1020) || (i == 2 && y >= 353))
+      continue;
+    const auto& r = regions[i];
+    const double dx = (x - r[0] - r[2] / 2) / (r[2] / 2);
+    const double dy = (y - r[1] - r[3] / 2) / (r[3] / 2);
+    if (dx * dx + dy * dy < 1)
+      return true;
+  }
+  return false;
+}
+
 void DrawBitmap(ID2D1DeviceContext* context,
                 ID2D1Bitmap1* bitmap,
                 const D2D1_RECT_F& destination,
@@ -86,7 +140,7 @@ void DrawBitmap(ID2D1DeviceContext* context,
 }  // namespace
 
 bool PngSkin::Load() {
-  const auto& descriptor = TipsyDescriptor();
+  const auto& d = TipsyDescriptor();
   const fs::path package = PackageRoot();
   if (package.empty())
     return false;
@@ -94,42 +148,135 @@ bool PngSkin::Load() {
   if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
                               CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))))
     return false;
-  // Commit only complete, validated packages. No WIC objects cross threads.
   decltype(pixels_) pixels;
   size_t total = 0;
   for (size_t i = 0; i < pixels.size(); ++i) {
-    const auto& spec = descriptor.assets[i];
-    ComPtr<IWICBitmapDecoder> decoder;
-    ComPtr<IWICBitmapFrameDecode> frame;
-    ComPtr<IWICFormatConverter> converter;
-    UINT width = 0, height = 0;
-    if (FAILED(factory->CreateDecoderFromFilename(
-            (package / spec.path).c_str(), nullptr, GENERIC_READ,
-            WICDecodeMetadataCacheOnLoad, &decoder)) ||
-        FAILED(decoder->GetFrame(0, &frame)) ||
-        FAILED(frame->GetSize(&width, &height)) || width != spec.width ||
-        height != spec.height)
+    if (!Decode(factory.Get(), package / d.assets[i].path, d.assets[i],
+                d.maximumDecodedBytes - total, pixels[i]))
       return false;
-    const size_t bytes = static_cast<size_t>(width) * height * 4;
-    if (bytes > descriptor.maximumDecodedBytes - total)
-      return false;
-    total += bytes;
-    if (FAILED(factory->CreateFormatConverter(&converter)) ||
-        FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
-                                     WICBitmapDitherTypeNone, nullptr, 0,
-                                     WICBitmapPaletteTypeCustom)))
-      return false;
-    pixels[i].resize(bytes);
-    if (FAILED(converter->CopyPixels(
-            nullptr, width * 4, static_cast<UINT>(bytes), pixels[i].data())))
-      return false;
+    total += pixels[i].size();
   }
   pixels_ = std::move(pixels);
+  package_ = package.wstring();
   decoded_ = true;
   return true;
 }
 
+bool PngSkin::LoadAnimation() {
+  const auto& d = TipsyDescriptor();
+  const auto& specs = EyeTiles();
+  const auto& character = d.assets[d.Characters];
+  std::ifstream metadata(fs::path(package_) / L"animations" / L"eyes" /
+                         L"placement.csv");
+  std::string line;
+  const auto readLine = [&]() {
+    if (!std::getline(metadata, line))
+      return false;
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    return true;
+  };
+  if (!readLine() || line != "animal,pose,tile_x,tile_y,tile_width,tile_height")
+    return false;
+  for (const auto& spec : specs) {
+    std::ostringstream expected;
+    expected << spec.animal << ',' << spec.pose << ',' << spec.x << ','
+             << spec.y << ',' << spec.asset.width << ',' << spec.asset.height;
+    if (!readLine() || line != expected.str())
+      return false;
+  }
+  if (readLine())
+    return false;
+  size_t total =
+      pixels_[d.Characters].size();  // Reusable working character buffer.
+  for (const auto& pixels : pixels_)
+    total += pixels.size();
+  if (total > d.maximumDecodedBytes)
+    return false;
+  ComPtr<IWICImagingFactory> factory;
+  if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                              CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))))
+    return false;
+  decltype(tiles_) tiles;
+  for (size_t i = 0; i < specs.size(); ++i) {
+    const auto& spec = specs[i];
+    if (spec.x + spec.asset.width > character.width ||
+        spec.y + spec.asset.height > character.height ||
+        !Decode(factory.Get(), fs::path(package_) / spec.asset.path, spec.asset,
+                d.maximumDecodedBytes - total, tiles[i]))
+      return false;
+    total += tiles[i].size();
+    // Reject altered alpha and any change to stationary pixels in the tile.
+    for (UINT y = 0; y < spec.asset.height; ++y)
+      for (UINT x = 0; x < spec.asset.width; ++x) {
+        const BYTE* base = pixels_[d.Characters].data() +
+                           ((spec.y + y) * character.width + spec.x + x) * 4;
+        const BYTE* tile = tiles[i].data() + (y * spec.asset.width + x) * 4;
+        if (tile[3] != base[3])
+          return false;
+        if (!EyePixel(spec.x + x, spec.y + y) &&
+            std::memcmp(base, tile, 4) != 0)
+          return false;
+      }
+  }
+  auto working = pixels_[d.Characters];
+  tiles_ = std::move(tiles);
+  working_ = std::move(working);
+  fox_ = dog_ = EyeState::Closed;
+  animationReady_ = true;
+  return true;
+}
+
+const std::vector<BYTE>& PngSkin::CharacterPixels() const {
+  return animationReady_ &&
+                 (fox_ != EyeState::Closed || dog_ != EyeState::Closed)
+             ? working_
+             : pixels_[TipsySkinDescriptor::Characters];
+}
+
+bool PngSkin::SyncCharacter() {
+  if (!characterDirty_ || !Ready(context_))
+    return true;
+  const auto& character =
+      TipsyDescriptor().assets[TipsySkinDescriptor::Characters];
+  if (FAILED(bitmaps_[TipsySkinDescriptor::Characters]->CopyFromMemory(
+          nullptr, CharacterPixels().data(), character.width * 4)))
+    return false;
+  characterDirty_ = false;
+  return true;
+}
+
+bool PngSkin::SetEyes(EyeState fox, EyeState dog) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (!animationReady_ || (fox == fox_ && dog == dog_))
+    return false;
+  fox_ = fox;
+  dog_ = dog;
+  const auto& character =
+      TipsyDescriptor().assets[TipsySkinDescriptor::Characters];
+  std::memcpy(working_.data(), pixels_[TipsySkinDescriptor::Characters].data(),
+              working_.size());
+  const EyeState states[] = {fox, dog};
+  for (size_t animal = 0; animal < 2; ++animal) {
+    if (states[animal] == EyeState::Closed)
+      continue;
+    const size_t index =
+        animal * 2 + (states[animal] == EyeState::HalfOpen ? 1 : 0);
+    const auto& spec = EyeTiles()[index];
+    for (UINT row = 0; row < spec.asset.height; ++row)
+      std::memcpy(
+          working_.data() + ((spec.y + row) * character.width + spec.x) * 4,
+          tiles_[index].data() + row * spec.asset.width * 4,
+          spec.asset.width * 4);
+  }
+  characterDirty_ = true;
+  if (!SyncCharacter())
+    ClearGpu();  // Refresh recreates the current state from cached CPU pixels.
+  return true;
+}
+
 bool PngSkin::Prepare(ID2D1DeviceContext* context, bool retryFailed) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (retryFailed && !decoded_)
     attempted_ = false;
   if (!attempted_) {
@@ -142,22 +289,37 @@ bool PngSkin::Prepare(ID2D1DeviceContext* context, bool retryFailed) {
                  << exception.what();
     }
   }
+  if (retryFailed && !animationReady_)
+    animationAttempted_ = false;
+  if (decoded_ && !animationAttempted_) {
+    animationAttempted_ = true;
+    try {
+      if (!LoadAnimation())
+        LOG(ERROR)
+            << "Tipsy Couple eye assets unavailable; keeping static idle";
+    } catch (const std::exception& exception) {
+      LOG(ERROR) << "Tipsy Couple eye preparation failed: " << exception.what();
+    }
+  }
   return decoded_ && Upload(context);
 }
 
 void PngSkin::ClearGpu() {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   for (auto& bitmap : bitmaps_)
     bitmap.Reset();
   context_ = nullptr;
 }
 
 bool PngSkin::Ready(ID2D1DeviceContext* context) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   return context && context_ == context && bitmaps_[0];
 }
 
 bool PngSkin::Upload(ID2D1DeviceContext* context) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (Ready(context))
-    return true;
+    return SyncCharacter();
   ClearGpu();
   if (!context || !decoded_)
     return false;
@@ -171,18 +333,22 @@ bool PngSkin::Upload(ID2D1DeviceContext* context) {
   for (size_t i = 0; i < bitmaps.size(); ++i) {
     const auto& spec = descriptor.assets[i];
     if (FAILED(context->CreateBitmap(D2D1::SizeU(spec.width, spec.height),
-                                     pixels_[i].data(), spec.width * 4,
-                                     &properties, &bitmaps[i])))
+                                     i == TipsySkinDescriptor::Characters
+                                         ? CharacterPixels().data()
+                                         : pixels_[i].data(),
+                                     spec.width * 4, &properties, &bitmaps[i])))
       return false;
   }
   bitmaps_ = std::move(bitmaps);
   context_ = context;
+  characterDirty_ = false;
   return true;
 }
 
 void PngSkin::Draw(ID2D1DeviceContext* context,
                    const RECT& panel,
                    float dpiScale) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (!Ready(context))
     return;
   const auto& d = TipsyDescriptor();
@@ -219,6 +385,7 @@ void PngSkin::Draw(ID2D1DeviceContext* context,
 void PngSkin::DrawHighlight(ID2D1DeviceContext* context,
                             const RECT& rect,
                             float opacity) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (!Ready(context) || rect.right <= rect.left || rect.bottom <= rect.top)
     return;
   const auto& d = TipsyDescriptor();

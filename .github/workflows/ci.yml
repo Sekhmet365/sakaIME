@@ -149,6 +149,16 @@ jobs:
             .\xbuild.bat arm64 installer
           }
 
+      - name: Test Tipsy Couple asset integrity
+        if: matrix.variant == 'msbuild'
+        shell: powershell
+        run: .\test\TestTipsySkinAssets.ps1 -Animation -Decode
+
+      - name: Test Tipsy Couple eye controller
+        if: matrix.variant == 'msbuild'
+        shell: powershell
+        run: .\test\TestTipsyEyeAnimation.ps1
+
       - name: Test language profile helper
         if: matrix.variant == 'msbuild'
         shell: powershell

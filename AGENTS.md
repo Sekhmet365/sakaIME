@@ -13,8 +13,9 @@ SakaIME is a customized Windows Rime Weasel fork.
 Support style/animated_skin: sakaban, tipsy_couple and default.
 Missing global values select Sakaban; missing or invalid schema values preserve inheritance.
 Sakaban retains its existing drawings and interactions. tipsy_couple uses the supplied
-static PNG package when preparation succeeds; otherwise it uses ordinary Weasel.
-Character animation and manifest-driven skin definitions remain future work.
+PNG package when preparation succeeds; otherwise it uses ordinary Weasel.
+Tipsy Couple supports registered eye animation; other character animation and
+manifest-driven skin definitions remain future work.
 Animated skins currently apply only to non-fullscreen horizontal candidate layouts.
 
 ## Development constraints
@@ -94,9 +95,41 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
   DeviceResources generations invalidate other contexts after a shared device reset.
 - Successful packages remain cached for the owner's lifetime. Failed preparation is
   negatively cached until skin reselection or owner recreation. No per-paint file access.
-- Tipsy Couple remains static and never starts the 33 ms animation timer.
-  Selected highlights use proportional PNG ends; hover uses reduced opacity.
+- Selected highlights use proportional PNG ends; hover uses reduced opacity.
 - Installer includes the five originals directly. Upgrade/uninstall deletes only known
   bundled filenames and empty directories, preserving user packages and other files.
 - skins/tipsy_couple/SHA256SUMS.txt records the protected artwork hashes.
   test/TestTipsySkinAssets.ps1 verifies hashes and PNG canvas contracts.
+
+## Tipsy Couple eye animation
+- couple_idle.png is the immutable stationary base. Production animation assets are
+  animations/eyes/placement.csv and four approved open/halfclosed eye replacement
+  tiles. Closed eyes use the base. Full-frame source variants, previews and diagnostics
+  are excluded from the installer. Original artwork is never overwritten.
+- EyeTiles in PngSkin.h defines exact tile dimensions and placement. Metadata must
+  match this contract; WIC-decoded tiles must preserve canonical alpha and all pixels
+  outside the approved eye mask support, including protected nose/glass landmarks.
+  Optional animation loads atomically from the same selected static package. Missing
+  or invalid tiles/metadata retain static idle; packages are never mixed.
+- PngSkin retains four compact PBGRA tiles and one reusable character buffer, replacing
+  pixels with memcpy rather than alpha-over. SetEyes performs no decoding, file access
+  or allocation. Only displayed state changes rebuild/upload the character bitmap.
+  The five GPU bitmaps are reused; cached CPU pixels recreate them after device loss.
+  Cache operations serialize mutable bitmap state. Persistent CPU pixels total
+  16,347,780 bytes (15.59 MiB); GPU bitmap pixels total 9,180,348 bytes (8.76 MiB)
+  per D2D owner, excluding driver/decoder overhead. The CPU limit remains 32 MiB.
+- TipsyEyeAnimation.h centralizes independent Closed/HalfOpen/Open eye states and
+  timing: rest 4-8 s, alert 3-6 s, independent blink intervals 2.5-5 s, half-open
+  transitions 66 ms, closed hold 66 ms (198-ms blink), opening/closing stagger 33-99 ms.
+  Deadline transitions never replay missed ticks. Candidate updates do not restart
+  the controller. Geometry, paw anchoring and 280-DIP width stay fixed.
+- WeaselPanel shares the existing 33-ms timer, checks EffectiveAnimatedSkin and asset
+  readiness, and invalidates Tipsy Couple only on displayed eye changes. Hide, skin
+  changes and teardown stop/reset eyes without cancelling click or auto-hide timers.
+  Sakaban keeps its existing draw functions, interactions and timer behavior.
+- animations/SHA256SUMS.txt protects the four production tiles and metadata.
+  A package-local .gitattributes prevents line-ending conversion of hashed metadata.
+  TestTipsySkinAssets.ps1 -Animation -Decode validates original/derived hashes and
+  decoded formats; TestTipsyEyeTiles.ps1 checks all nine eye combinations, stationary
+  pixels, alpha and memory budget. TestTipsyEyeAnimation.cpp exercises seeded timing
+  traces and lifecycle through TestTipsyEyeAnimation.ps1 in Windows CI.

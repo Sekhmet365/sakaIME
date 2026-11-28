@@ -299,6 +299,7 @@
     <ClCompile Include="WeaselUI.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="TipsyEyeAnimation.h" />
     <ClInclude Include="PngSkin.h" />
     <ClInclude Include="PngSkinLayout.h" />
     <ClInclude Include="d2d.h" />

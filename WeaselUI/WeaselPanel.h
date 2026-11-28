@@ -93,6 +93,7 @@ class WeaselPanel {
   UIStyle& m_style;
   UIStyle& m_ostyle;
 
+  TipsyEyeAnimation m_tipsyEyes;
   bool m_tipsyActive = false;
   int m_candidateCount;
   int m_lastCandidateCount = 0;

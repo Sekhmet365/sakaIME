@@ -1,0 +1,2 @@
+# Keep the integrity-checked production metadata byte-for-byte on checkout.
+eyes/placement.csv -text

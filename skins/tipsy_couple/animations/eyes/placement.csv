@@ -1,0 +1,5 @@
+animal,pose,tile_x,tile_y,tile_width,tile_height
+fox,open,685,355,355,123
+fox,halfclosed,685,355,355,123
+dog,open,1305,273,375,176
+dog,halfclosed,1305,273,375,176

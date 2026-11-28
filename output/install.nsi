@@ -177,6 +177,14 @@ call_uninstaller:
   SetRegView 32
   ; Remove files and uninstaller
   ; Remove only bundled files; never recursively remove user skin packages.
+  Delete "$R1\skins\tipsy_couple\animations\SHA256SUMS.txt"
+  Delete "$R1\skins\tipsy_couple\animations\eyes\fox_open.png"
+  Delete "$R1\skins\tipsy_couple\animations\eyes\fox_halfclosed.png"
+  Delete "$R1\skins\tipsy_couple\animations\eyes\dog_open.png"
+  Delete "$R1\skins\tipsy_couple\animations\eyes\dog_halfclosed.png"
+  Delete "$R1\skins\tipsy_couple\animations\eyes\placement.csv"
+  RMDir "$R1\skins\tipsy_couple\animations\eyes"
+  RMDir "$R1\skins\tipsy_couple\animations"
   Delete "$R1\skins\tipsy_couple\SHA256SUMS.txt"
   Delete "$R1\skins\tipsy_couple\characters\couple_idle.png"
   Delete "$R1\skins\tipsy_couple\panel\panel_left.png"
@@ -302,6 +310,15 @@ program_files:
   File "..\skins\tipsy_couple\panel\panel_center.png"
   File "..\skins\tipsy_couple\panel\panel_right.png"
   File "..\skins\tipsy_couple\panel\candidate_highlight.png"
+  ; Optional eye animation package: approved replacement tiles only.
+  SetOutPath "$INSTDIR\skins\tipsy_couple\animations"
+  File "..\skins\tipsy_couple\animations\SHA256SUMS.txt"
+  SetOutPath "$INSTDIR\skins\tipsy_couple\animations\eyes"
+  File "..\skins\tipsy_couple\animations\eyes\placement.csv"
+  File "..\skins\tipsy_couple\animations\eyes\fox_open.png"
+  File "..\skins\tipsy_couple\animations\eyes\fox_halfclosed.png"
+  File "..\skins\tipsy_couple\animations\eyes\dog_open.png"
+  File "..\skins\tipsy_couple\animations\eyes\dog_halfclosed.png"
   ; shared data files
   SetOutPath $INSTDIR\data
   File "data\*.yaml"
@@ -417,6 +434,14 @@ Section "Uninstall"
   ; Remove files and uninstaller
   SetOutPath $TEMP
   ; Remove only bundled files; never recursively remove user skin packages.
+  Delete "$INSTDIR\skins\tipsy_couple\animations\SHA256SUMS.txt"
+  Delete "$INSTDIR\skins\tipsy_couple\animations\eyes\fox_open.png"
+  Delete "$INSTDIR\skins\tipsy_couple\animations\eyes\fox_halfclosed.png"
+  Delete "$INSTDIR\skins\tipsy_couple\animations\eyes\dog_open.png"
+  Delete "$INSTDIR\skins\tipsy_couple\animations\eyes\dog_halfclosed.png"
+  Delete "$INSTDIR\skins\tipsy_couple\animations\eyes\placement.csv"
+  RMDir "$INSTDIR\skins\tipsy_couple\animations\eyes"
+  RMDir "$INSTDIR\skins\tipsy_couple\animations"
   Delete "$INSTDIR\skins\tipsy_couple\SHA256SUMS.txt"
   Delete "$INSTDIR\skins\tipsy_couple\characters\couple_idle.png"
   Delete "$INSTDIR\skins\tipsy_couple\panel\panel_left.png"
