@@ -14,6 +14,10 @@ void PngSkinLayout::DoLayout() {
   const int originalMinWidth = _style.min_width;
   const int originalMaxWidth = _style.max_width;
   float scale = d.minimumPanelScale * dpi;
+  // Enforce the descriptor floor even when short text needs less height.
+  _style.min_height =
+      (std::max)(_style.min_height,
+                 static_cast<int>(std::ceil(d.assets[d.Left].height * scale)));
   for (int pass = 0; pass < d.layoutPassLimit; ++pass) {
     real_margin_x = (std::max)(
         originalX, static_cast<int>(std::ceil(d.assets[d.Left].width * scale +

@@ -23,13 +23,13 @@ struct TipsySkinDescriptor {
        {L"panel/panel_center.png", 1260, 352},
        {L"panel/panel_right.png", 292, 352},
        {L"panel/candidate_highlight.png", 365, 155}}};
-  float characterWidth = 320;
+  float characterWidth = 280;
   float pawAnchorY = 640;
   float pawOverlap = 1;
   float panelTopEdgeY = 51;
-  float minimumPanelScale = 0.16f;
-  float contentInsetY = 100;
-  float contentPadding = 8;
+  float minimumPanelScale = 0.14f;
+  float contentInsetY = 70;
+  float contentPadding = 4;
   float outerPadding = 8;
   float minimumCenterWidth = 64;
   float highlightCap = 78;

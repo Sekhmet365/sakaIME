@@ -70,8 +70,11 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
 
 ## Static PNG skin contract
 - WeaselUI/PngSkin.h owns the typed TipsySkinDescriptor. All source dimensions,
-  filenames, 320-DIP character width, source paw anchor y=640, 1-DIP overlap,
+  filenames, 280-DIP character width, source paw anchor y=640, 1-DIP overlap,
   source panel edge y=51, padding, highlight cap and cache/layout limits live there.
+  Compact defaults use panel scale floor 0.14, symmetric source inset 70 and
+  4-DIP content padding. Layout enforces the canvas height floor and grows for
+  text, preedit and wrapped rows; configured larger margins/minima still apply.
 - Panel slices use full 352-pixel canvases and one uniform vertical/cap scale.
   Only the center stretches horizontally. Shared rounded destination seams prevent
   raster gaps. Character width is independent of panel width and uses uniform scaling.
