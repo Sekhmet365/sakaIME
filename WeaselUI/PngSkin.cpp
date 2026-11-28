@@ -52,12 +52,12 @@ const PngSkinDescriptor& weasel::SleepyDescriptor() {
         {L"panel/candidate_highlight.png", 303, 124}}},
       220,  // Character canvas width in DIPs; never stretched with the panel.
       211,  // Lower resting silhouette in the immutable idle canvas.
-      1,    // Resting overlap with the panel's top gold border.
+      5,    // Resting overlap with the panel's top gold border.
       5,    // Source top border of the center slice.
-      0.28f,
-      44,
-      4,
-      8,
+      0.25f,
+      32,
+      3,
+      6,
       64,
       32,
       1,

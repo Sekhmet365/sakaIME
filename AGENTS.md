@@ -156,8 +156,8 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
   TestPngSkinGeometry.py checks 2520 descriptor arithmetic scenarios at 100-300% DPI;
   actual DirectWrite text measurement and native hit testing still require UI QA.
 - Sleepy geometry: 720x240 canvas at 220 DIP wide, resting anchor y=211,
-  1-DIP overlap, panel top edge y=5 on 164-pixel-high slices; scale floor 0.28,
-  source vertical inset 44, content padding 4 DIP, outer padding 8 DIP,
+  5-DIP overlap, panel top edge y=5 on 164-pixel-high slices; scale floor 0.25,
+  source vertical inset 32, content padding 3 DIP, outer padding 6 DIP,
   minimum center 64 DIP and highlight cap 32 source pixels.
 - The left slice excludes four right-gutter columns and five stray top rows at
   draw time. Source files are never altered; vertical scale stays uniform.
