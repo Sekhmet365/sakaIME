@@ -85,11 +85,34 @@ class PngGeometryTests(unittest.TestCase):
                                     cases += 1
         print("Validated", cases, "descriptor layout scenarios")
 
+    def test_animation_envelope(self):
+        d, assets = descriptor("SleepyDescriptor")
+        for dpi in (1, 1.25, 1.5, 2, 3):
+            for panel_height in (41, 50, 80, 180):
+                scale = panel_height * dpi / 164
+                cs = d["width"] * dpi / 720
+                reserve = max(0, math.ceil(d["anchor"] * cs - d["edge"] * scale - d["overlap"] * dpi))
+                anchor = reserve + d["edge"] * scale + d["overlap"] * dpi
+                for breathing in (1, 1.006, 1.012):
+                    # Breathing affects only idle (visible y=21..211).
+                    top = anchor + (21 - d["anchor"]) * cs * breathing
+                    bottom = anchor + (211 - d["anchor"]) * cs * breathing
+                    self.assertGreaterEqual(top, 0)
+                    self.assertLessEqual(bottom, reserve + panel_height * dpi)
+                # Registered stretch y=20..214, including initial breath easing.
+                for breathing in (1, 1.012):
+                    self.assertGreaterEqual(anchor + (20 - d["anchor"]) * cs * breathing, 0)
+                    self.assertLessEqual(anchor + (214 - d["anchor"]) * cs * breathing,
+                                         reserve + panel_height * dpi)
+
     def test_highlight_and_memory(self):
         d, assets = descriptor("SleepyDescriptor")
         static = sum(w * h * 4 for _, w, h in assets)
         self.assertEqual(static, 1647056)
         self.assertLess(static + 16347780, 32 * 1024 * 1024)
+        animation_cpu = static + 16347780 + 4 * 720 * 240 * 4
+        self.assertEqual(animation_cpu, 20759636)
+        self.assertLess(animation_cpu, 32 * 1024 * 1024)
         self.assertEqual(3 * 720 * 240 * 4, 2073600)
         for width in (1, 8, 20, 100, 600):
             for height in (8, 24, 60):

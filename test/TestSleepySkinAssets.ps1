@@ -1,6 +1,7 @@
 param(
   [string]$PackagePath = (Join-Path $PSScriptRoot '..\skins\sleepy_cat'),
-  [switch]$Decode
+  [switch]$Decode,
+  [switch]$Animation
 )
 $ErrorActionPreference = 'Stop'
 if ($Decode) { Add-Type -AssemblyName PresentationCore }
@@ -12,6 +13,15 @@ $expected = @{
   'panel/candidate_highlight.png' = @(303, 124)
 }
 $entries = @(Get-Content -LiteralPath (Join-Path $PackagePath 'SHA256SUMS.static.txt'))
+if ($Animation) {
+  foreach ($name in @('stretch_01.png', 'stretch_02.png', 'stretch_03.png')) {
+    $expected["animations/registered/$name"] = @(720, 240)
+  }
+  foreach ($entry in (Get-Content -LiteralPath (Join-Path $PackagePath 'animations/registered/SHA256SUMS.txt'))) {
+    if ($entry -notmatch '^([a-f0-9]{64})  (stretch_0[123]\.png)$') { throw 'Invalid registered frame manifest' }
+    $entries += $Matches[1] + '  animations/registered/' + $Matches[2]
+  }
+}
 if ($entries.Count -ne $expected.Count) { throw 'Unexpected hash manifest size' }
 $seen = @{}
 foreach ($entry in $entries) {

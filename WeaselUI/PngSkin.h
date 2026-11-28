@@ -5,10 +5,12 @@
 #include <wrl/client.h>
 #include <array>
 #include <cstdint>
+#include <cwchar>
 #include <vector>
 #include <string>
 #include <mutex>
 #include "TipsyEyeAnimation.h"
+#include "SleepyCatAnimation.h"
 
 namespace weasel {
 struct PngAssetSpec {
@@ -85,6 +87,16 @@ class PngSkin {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     return animationReady_;
   }
+  bool SleepyReady() const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    return sleepyReady_;
+  }
+  bool SetSleepy(const SleepyCatPose& pose);
+  void ResetSleepy() { SetSleepy(SleepyCatPose{}); }
+  bool HitTestSleepy(const RECT& panel,
+                     float dpiScale,
+                     POINT point,
+                     bool restingRegion) const;
   bool SetEyes(EyeState fox, EyeState dog);
   void ResetEyes() { SetEyes(EyeState::Closed, EyeState::Closed); }
   void Draw(ID2D1DeviceContext* context, const RECT& panel, float dpiScale);
@@ -98,6 +110,16 @@ class PngSkin {
   mutable std::recursive_mutex mutex_;
   bool Load();
   bool LoadAnimation();
+  bool LoadSleepy();
+  bool IsSleepy() const {
+    return std::wcscmp(descriptor_.packageDirectory, L"sleepy_cat") == 0;
+  }
+  D2D1_RECT_F CharacterRect(const RECT& panel,
+                            float dpiScale,
+                            float breathing) const;
+  bool sleepyReady_ = false;
+  SleepyCatPose sleepyPose_;
+  std::array<std::vector<BYTE>, 3> sleepyFrames_;
   bool SyncCharacter();
   const std::vector<BYTE>& CharacterPixels() const;
   std::wstring package_;

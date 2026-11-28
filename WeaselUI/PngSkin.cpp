@@ -273,7 +273,97 @@ bool PngSkin::LoadAnimation() {
   return true;
 }
 
+bool PngSkin::LoadSleepy() {
+  const auto& character = descriptor_.assets[PngSkinDescriptor::Characters];
+  size_t total =
+      PersistentBytes() + pixels_[PngSkinDescriptor::Characters].size();
+  if (total > pixelBudget_)
+    return false;
+  ComPtr<IWICImagingFactory> factory;
+  if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                              CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))))
+    return false;
+  decltype(sleepyFrames_) frames;
+  const wchar_t* paths[] = {L"animations/registered/stretch_01.png",
+                            L"animations/registered/stretch_02.png",
+                            L"animations/registered/stretch_03.png"};
+  for (size_t i = 0; i < frames.size(); ++i) {
+    PngAssetSpec spec{paths[i], character.width, character.height};
+    if (!Decode(factory.Get(), fs::path(package_) / paths[i], spec,
+                pixelBudget_ - total, frames[i]))
+      return false;
+    total += frames[i].size();
+  }
+  auto working = pixels_[PngSkinDescriptor::Characters];
+  sleepyFrames_ = std::move(frames);
+  working_ = std::move(working);
+  sleepyReady_ = true;
+  return true;
+}
+
+bool PngSkin::SetSleepy(const SleepyCatPose& pose) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (!sleepyReady_)
+    return false;
+  const bool pixelsChanged = pose.from != sleepyPose_.from ||
+                             pose.to != sleepyPose_.to ||
+                             pose.mix != sleepyPose_.mix;
+  const bool changed = pixelsChanged || pose.breathing != sleepyPose_.breathing;
+  sleepyPose_ = pose;
+  if (pixelsChanged) {
+    const auto& a = pose.from ? sleepyFrames_[pose.from - 1]
+                              : pixels_[PngSkinDescriptor::Characters];
+    const auto& b = pose.to ? sleepyFrames_[pose.to - 1]
+                            : pixels_[PngSkinDescriptor::Characters];
+    BlendSleepyPixels(a.data(), b.data(), working_.data(), working_.size(),
+                      pose.mix);
+    characterDirty_ = true;
+    if (!SyncCharacter())
+      ClearGpu();
+  }
+  return changed;
+}
+
+D2D1_RECT_F PngSkin::CharacterRect(const RECT& panel,
+                                   float dpiScale,
+                                   float breathing) const {
+  const auto& d = descriptor_;
+  const auto& spec = d.assets[d.Characters];
+  const float panelScale =
+      static_cast<float>(panel.bottom - panel.top) / d.assets[d.Left].height;
+  const float characterScale = d.characterWidth * dpiScale / spec.width;
+  const float left =
+      (panel.left + panel.right - spec.width * characterScale) / 2;
+  const float top = panel.top + d.panelTopEdgeY * panelScale -
+                    d.pawAnchorY * characterScale * breathing +
+                    d.pawOverlap * dpiScale;
+  return D2D1::RectF(left, top, left + spec.width * characterScale,
+                     top + spec.height * characterScale * breathing);
+}
+
+bool PngSkin::HitTestSleepy(const RECT& panel,
+                            float dpiScale,
+                            POINT point,
+                            bool restingRegion) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (!sleepyReady_)
+    return false;
+  const auto rect =
+      CharacterRect(panel, dpiScale, restingRegion ? 1 : sleepyPose_.breathing);
+  if (point.x < rect.left || point.x >= rect.right || point.y < rect.top ||
+      point.y >= rect.bottom)
+    return false;
+  const auto& spec = descriptor_.assets[PngSkinDescriptor::Characters];
+  const float x = (point.x - rect.left) * spec.width / (rect.right - rect.left);
+  const float y = (point.y - rect.top) * spec.height / (rect.bottom - rect.top);
+  // Immutable resting alpha avoids pose changes fabricating mouse departures.
+  return SleepyAlphaHit(pixels_[PngSkinDescriptor::Characters].data(),
+                        spec.width, spec.height, x, y);
+}
+
 const std::vector<BYTE>& PngSkin::CharacterPixels() const {
+  if (sleepyReady_)
+    return working_;
   return animationReady_ &&
                  (fox_ != EyeState::Closed || dog_ != EyeState::Closed)
              ? working_
@@ -326,6 +416,8 @@ size_t PngSkin::PersistentBytes() const {
     bytes += pixels.size();
   for (const auto& tile : tiles_)
     bytes += tile.size();
+  for (const auto& frame : sleepyFrames_)
+    bytes += frame.size();
   return bytes;
 }
 
@@ -348,7 +440,7 @@ bool PngSkin::Prepare(ID2D1DeviceContext* context,
       LOG(ERROR) << "PNG skin asset preparation failed: " << exception.what();
     }
   }
-  if (retryFailed && !animationReady_)
+  if (retryFailed && !animationReady_ && !sleepyReady_)
     animationAttempted_ = false;
   if (descriptor_.tipsyEyes && decoded_ && !animationAttempted_) {
     animationAttempted_ = true;
@@ -358,6 +450,15 @@ bool PngSkin::Prepare(ID2D1DeviceContext* context,
             << "Tipsy Couple eye assets unavailable; keeping static idle";
     } catch (const std::exception& exception) {
       LOG(ERROR) << "Tipsy Couple eye preparation failed: " << exception.what();
+    }
+  }
+  if (IsSleepy() && decoded_ && !animationAttempted_) {
+    animationAttempted_ = true;
+    try {
+      if (!LoadSleepy())
+        LOG(ERROR) << "Sleepy animation unavailable; keeping static idle";
+    } catch (const std::exception& exception) {
+      LOG(ERROR) << "Sleepy animation preparation failed: " << exception.what();
     }
   }
   return decoded_ && Upload(context);
@@ -433,16 +534,11 @@ void PngSkin::Draw(ID2D1DeviceContext* context,
                            static_cast<float>(spec.height)));
   }
   const auto& spec = d.assets[d.Characters];
-  const float characterScale = d.characterWidth * dpiScale / spec.width;
-  const float left =
-      (panel.left + panel.right - spec.width * characterScale) / 2;
-  const float top = panel.top + d.panelTopEdgeY * scale -
-                    d.pawAnchorY * characterScale + d.pawOverlap * dpiScale;
-  DrawBitmap(context, bitmaps_[d.Characters].Get(),
-             D2D1::RectF(left, top, left + spec.width * characterScale,
-                         top + spec.height * characterScale),
-             D2D1::RectF(0, 0, static_cast<float>(spec.width),
-                         static_cast<float>(spec.height)));
+  DrawBitmap(
+      context, bitmaps_[d.Characters].Get(),
+      CharacterRect(panel, dpiScale, IsSleepy() ? sleepyPose_.breathing : 1),
+      D2D1::RectF(0, 0, static_cast<float>(spec.width),
+                  static_cast<float>(spec.height)));
 }
 
 void PngSkin::DrawHighlight(ID2D1DeviceContext* context,

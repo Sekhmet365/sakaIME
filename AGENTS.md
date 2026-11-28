@@ -146,12 +146,12 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
   Menu commands use SkinSelectionForCommand, not command-ID arithmetic. Existing
   selection numbers remain Sakaban=0, Tipsy=1, Classic=2; Sleepy=3, configuration=-1.
 - Sleepy Cat now uses SleepyDescriptor for static PNG rendering; missing or invalid
-  required assets fall back to ordinary Weasel. Animation remains inactive.
+  required assets fall back to ordinary Weasel. Optional registered animation falls back to static idle.
 - Its five immutable static originals are packaged explicitly. The production
   SHA256SUMS.static.txt lists exactly those five originals and is also installed.
   The original full SHA256SUMS.txt, stretch and Zzz PNGs remain untracked;
   original PNG bytes and the original full manifest are never modified.
-  TestSleepySkinAssets.ps1 -Decode verifies the five production artwork hashes,
+  TestSleepySkinAssets.ps1 -Animation -Decode verifies the five static and three registered hashes,
   RGBA8 dimensions and decoded PBGRA pixels in Windows CI.
   TestPngSkinGeometry.py checks 2520 descriptor arithmetic scenarios at 100-300% DPI;
   actual DirectWrite text measurement and native hit testing still require UI QA.
@@ -163,8 +163,9 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
   draw time. Source files are never altered; vertical scale stays uniform.
   Independently illustrated floral joins and stretched motifs still need live QA.
 - Idle visible bounds are (61,21)-(690,211). Stretch frames share 720x240 canvases
-  and lower y=211 but their left bounds shift to 253,245,162; do not activate them
-  without registration/playback review. Each decoded frame costs 691200 bytes.
+  and lower y=211 but their left bounds shift to 253,245,162. Approved derived frames
+  live in animations/registered, translated by (-3,+3), (-2,+1), (-1,-1); no scaling
+  or redrawing. Each decoded frame costs 691200 bytes. Original raw poses remain untracked.
 - PngSkin owns an immutable descriptor copy. Package discovery, decoding, drawing,
   highlights and PngSkinLayout use that descriptor. Tipsy-only eye preparation is
   explicitly gated; approved eye tiles, geometry and timing remain unchanged.
@@ -174,9 +175,40 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
   Sleepy static CPU/GPU pixels are 1647056 bytes each; combined persistent CPU with
   Tipsy eyes is 17994836 bytes. Both GPU caches clear on device/context recreation;
   CPU pixels survive and reupload without decoding or file access during drawing.
-- Future Sleepy behavior: sleeping with subtle anchor-based breathing, 1000-ms
-  continuous hover, approximately 2.5-second stretch, 10-second cooldown after
-  completion, and departure/re-entry before retriggering. No capture, input injection
-  or candidate interference. Zzz and additional interactions remain deferred.
-- The supplied README labels this package prototype artwork; registration and live
-  rendering require review before animation. Never generate placeholder artwork.
+## Sleepy Cat production animation
+- SleepyCatAnimation.h owns the UI-thread elapsed-time controller and tested PBGRA
+  blending/alpha-hit helpers. Reuse the existing 33-ms timer. Candidate updates
+  never restart the controller; animation never resizes or repositions the panel.
+- Default is sleeping, with a 4000-ms breathing cycle and 1.2% vertical expansion
+  around the existing source y=211 anchor. Ease the current breath to baseline over
+  the first 220 ms of stretching to avoid a scale snap. Character width and static geometry
+  remain unchanged; panel slices, highlight and text never receive this transform.
+- Continuous body hover for 1000 ms starts a 2500-ms smoothstep crossfade:
+  idle->1 at 0-220, 1->2 at 650-850, 2->3 at 1250-1480, 3->idle at 2050-2500 ms.
+  Delayed ticks select the current elapsed pose; no replay. Pointer departure does
+  not interrupt stretching. Cooldown is 10000 ms after the logical finish time.
+- Mouse sampling is independent of candidate hover settings. Invert the same draw
+  rectangle and sample cached idle alpha >=128, excluding transparent canvas,
+  candidate/paging/preedit/status regions and obscuring windows. During stretch,
+  use the stable resting silhouette for departure/rearm tracking and require observed
+  cursor movement for an exit, so animation/occlusion alone cannot rearm. Holding the
+  pointer cannot retrigger; an exit and subsequent entry are required.
+- Hide/skin switch/teardown reset pose and dwell, without touching click or auto-hide
+  timers. Established cooldown and exit latch survive hide/show; interrupted stretches
+  start a cooldown on cancellation. Device loss retains pose/controller/CPU buffers.
+- Optional three-frame decoding is atomic, only in Refresh, from the same static
+  package. Missing/invalid frames retain static idle and are negatively cached until
+  reselection. Tick/paint do no decoding, filesystem access or pixel allocation.
+- Cache three compact 720x240 PBGRA frames plus one reusable 691200-byte working
+  character; interpolate premultiplied bytes instead of alpha-over. Reuse the five
+  GPU bitmaps and upload only when character pixels change. Breathing changes only
+  the draw rectangle. CPU/GPU caches remain protected by the existing cache lock.
+- Combined persistent CPU pixels with Tipsy are 20759636 bytes (19.80 MiB), under
+  the shared 32-MiB owner limit. GPU pixels remain 10827404 bytes (10.33 MiB).
+  Decoder, vector and driver overhead are additional.
+- Installer includes only registered frame PNGs and their own SHA256SUMS manifest,
+  with targeted cleanup. Raw poses, Zzz, diagnostics and review GIFs are excluded.
+  TestSleepyCatAnimation.cpp checks timing/lifecycle/hit/blend behavior via the MSVC
+  runner in Windows CI. TestPngSkinGeometry.py checks fixed geometry/envelopes.
+- Crossfades retain approved ghosting/double outlines from the differently drawn
+  source poses. Zzz and other interactions remain deferred. Never alter originals.

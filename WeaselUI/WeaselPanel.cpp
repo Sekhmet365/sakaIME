@@ -117,7 +117,45 @@ HWND WeaselPanel::hwnd() const {
   return m_hWnd;
 }
 
+void WeaselPanel::_TickSleepy() {
+  POINT screen{}, point{};
+  bool over = false;
+  bool cursorMoved = false;
+  if (m_layout && ::GetCursorPos(&screen)) {
+    cursorMoved = m_sleepyCursorKnown && (screen.x != m_sleepyCursor.x ||
+                                          screen.y != m_sleepyCursor.y);
+    m_sleepyCursor = screen;
+    m_sleepyCursorKnown = true;
+    const HWND target = ::WindowFromPoint(screen);
+    point = screen;
+    if ((target == m_hWnd || ::IsChild(m_hWnd, target)) &&
+        ::ScreenToClient(m_hWnd, &point)) {
+      over = m_pD2D->sleepy.HitTestSleepy(m_layout->GetContentRect(),
+                                          m_pD2D->m_dpiScaleLayout, point,
+                                          m_sleepy.Stretching());
+      for (int i = 0; over && i < m_candidateCount; ++i)
+        if (_GetInflatedCandRect(i).PtInRect(point))
+          over = false;
+      CRect* excluded[] = {
+          &m_layout->GetPreeditRect(), &m_layout->GetAuxiliaryRect(),
+          &m_layout->GetPrepageRect(), &m_layout->GetNextpageRect(),
+          &m_layout->GetStatusIconRect()};
+      for (const auto rect : excluded)
+        if (rect->PtInRect(point))
+          over = false;
+    }
+  }
+  const auto now = ::GetTickCount64();
+  m_sleepy.Tick(now, over, cursorMoved);
+  if (m_pD2D->sleepy.SetSleepy(m_sleepy.Pose(now)))
+    InvalidateRect(m_hWnd, nullptr, FALSE);
+}
+
 void WeaselPanel::_StopSkinAnimation() {
+  m_sleepy.Stop(::GetTickCount64());
+  m_sleepyCursorKnown = false;
+  if (m_pD2D)
+    m_pD2D->sleepy.ResetSleepy();
   m_tipsyEyes.Stop();
   if (m_pD2D)
     m_pD2D->tipsy.ResetEyes();
@@ -142,13 +180,19 @@ void WeaselPanel::_UpdateSkinAnimation() {
   const auto skin = m_style.EffectiveAnimatedSkin(m_candidateCount);
   const bool tipsy = skin == UIStyle::AnimatedSkin::TipsyCouple &&
                      m_pngActive && m_pD2D && m_pD2D->tipsy.AnimationReady();
-  const bool animate = ::IsWindowVisible(m_hWnd) && !hide_candidates &&
-                       (skin == UIStyle::AnimatedSkin::Sakaban || tipsy);
+  const bool sleepy = skin == UIStyle::AnimatedSkin::SleepyCat && m_pngActive &&
+                      m_pD2D && m_pD2D->sleepy.SleepyReady();
+  const bool animate =
+      ::IsWindowVisible(m_hWnd) && !hide_candidates &&
+      (skin == UIStyle::AnimatedSkin::Sakaban || tipsy || sleepy);
   if (!animate) {
     _StopSkinAnimation();
   } else if (!m_sakaTimer) {
     const ULONGLONG now = ::GetTickCount64();
-    if (tipsy) {
+    if (sleepy) {
+      m_sleepy.Start(now);
+      m_pD2D->sleepy.ResetSleepy();
+    } else if (tipsy) {
       m_tipsyEyes.Start(now);
       m_pD2D->tipsy.ResetEyes();
     } else {
@@ -1852,6 +1896,12 @@ LRESULT WeaselPanel::MsgHandler(HWND hwnd,
             InvalidateRect(m_hWnd, nullptr, FALSE);
           if (!m_pD2D->tipsy.AnimationReady())
             _UpdateSkinAnimation();
+        } else if (::IsWindowVisible(m_hWnd) && m_layout && !hide_candidates &&
+                   m_pngActive && m_pD2D &&
+                   m_style.EffectiveAnimatedSkin(m_candidateCount) ==
+                       UIStyle::AnimatedSkin::SleepyCat &&
+                   m_pD2D->sleepy.SleepyReady()) {
+          _TickSleepy();
         } else {
           _UpdateSkinAnimation();
         }

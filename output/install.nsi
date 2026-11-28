@@ -195,6 +195,13 @@ call_uninstaller:
   RMDir "$R1\skins\tipsy_couple\panel"
   RMDir "$R1\skins\tipsy_couple"
   ; Sleepy Cat: remove only the five bundled static PNGs.
+  ; Registered Sleepy animation only. Never recursively delete source artwork.
+  Delete "$R1\skins\sleepy_cat\animations\registered\SHA256SUMS.txt"
+  Delete "$R1\skins\sleepy_cat\animations\registered\stretch_01.png"
+  Delete "$R1\skins\sleepy_cat\animations\registered\stretch_02.png"
+  Delete "$R1\skins\sleepy_cat\animations\registered\stretch_03.png"
+  RMDir "$R1\skins\sleepy_cat\animations\registered"
+  RMDir "$R1\skins\sleepy_cat\animations"
   Delete "$R1\skins\sleepy_cat\SHA256SUMS.static.txt"
   Delete "$R1\skins\sleepy_cat\characters\cat_idle.png"
   Delete "$R1\skins\sleepy_cat\panel\panel_left.png"
@@ -339,6 +346,11 @@ program_files:
   File "..\skins\sleepy_cat\panel\panel_center.png"
   File "..\skins\sleepy_cat\panel\panel_right.png"
   File "..\skins\sleepy_cat\panel\candidate_highlight.png"
+  SetOutPath "$INSTDIR\skins\sleepy_cat\animations\registered"
+  File "..\skins\sleepy_cat\animations\registered\SHA256SUMS.txt"
+  File "..\skins\sleepy_cat\animations\registered\stretch_01.png"
+  File "..\skins\sleepy_cat\animations\registered\stretch_02.png"
+  File "..\skins\sleepy_cat\animations\registered\stretch_03.png"
   ; shared data files
   SetOutPath $INSTDIR\data
   File "data\*.yaml"
@@ -472,6 +484,13 @@ Section "Uninstall"
   RMDir "$INSTDIR\skins\tipsy_couple\panel"
   RMDir "$INSTDIR\skins\tipsy_couple"
   ; Sleepy Cat: remove only the five bundled static PNGs.
+  ; Registered Sleepy animation only. Never recursively delete source artwork.
+  Delete "$INSTDIR\skins\sleepy_cat\animations\registered\SHA256SUMS.txt"
+  Delete "$INSTDIR\skins\sleepy_cat\animations\registered\stretch_01.png"
+  Delete "$INSTDIR\skins\sleepy_cat\animations\registered\stretch_02.png"
+  Delete "$INSTDIR\skins\sleepy_cat\animations\registered\stretch_03.png"
+  RMDir "$INSTDIR\skins\sleepy_cat\animations\registered"
+  RMDir "$INSTDIR\skins\sleepy_cat\animations"
   Delete "$INSTDIR\skins\sleepy_cat\SHA256SUMS.static.txt"
   Delete "$INSTDIR\skins\sleepy_cat\characters\cat_idle.png"
   Delete "$INSTDIR\skins\sleepy_cat\panel\panel_left.png"

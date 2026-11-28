@@ -56,6 +56,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="SleepyCatAnimation.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="TipsyEyeAnimation.h">
       <Filter>Header Files</Filter>
     </ClInclude>

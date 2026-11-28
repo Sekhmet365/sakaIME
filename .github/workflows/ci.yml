@@ -157,12 +157,17 @@ jobs:
       - name: Test Sleepy Cat artwork integrity
         if: matrix.variant == 'msbuild'
         shell: powershell
-        run: .\test\TestSleepySkinAssets.ps1 -Decode
+        run: .\test\TestSleepySkinAssets.ps1 -Animation -Decode
 
       - name: Test PNG skin descriptor geometry
         if: matrix.variant == 'msbuild'
         shell: powershell
         run: python .\test\TestPngSkinGeometry.py
+
+      - name: Test Sleepy Cat animation controller
+        if: matrix.variant == 'msbuild'
+        shell: powershell
+        run: .\test\TestSleepyCatAnimation.ps1
 
       - name: Test Tipsy Couple eye controller
         if: matrix.variant == 'msbuild'
