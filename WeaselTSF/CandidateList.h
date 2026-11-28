@@ -66,6 +66,11 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   weasel::UIStyle& style();
 
  private:
+  void RefreshAnimatedSkin();
+  static LRESULT CALLBACK SkinWindowProc(HWND, UINT, WPARAM, LPARAM);
+  HWND _skinWindow = nullptr;
+  HINSTANCE _skinInstance = nullptr;
+  DWORD _confirmedSkin = 0;
   // void _UpdateOwner();
   HWND _GetActiveWnd();
   HRESULT _UpdateUIElement();

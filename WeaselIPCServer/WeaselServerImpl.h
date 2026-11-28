@@ -27,6 +27,8 @@ class ServerImpl : public CWindowImpl<ServerImpl, CWindow, ServerWinTraits>
   MESSAGE_HANDLER(WM_ENDSESSION, OnEndSystemSession)
   MESSAGE_HANDLER(WM_DWMCOLORIZATIONCOLORCHANGED, OnColorChange)
   MESSAGE_HANDLER(WM_SETTINGCHANGE, OnColorChange)
+  MESSAGE_HANDLER(WM_TIMER, OnSkinRetry)
+  MESSAGE_HANDLER(WEASEL_IPC_GET_ANIMATED_SKIN, OnSkinQuery)
   MESSAGE_HANDLER(WM_COMMAND, OnCommand)
   MESSAGE_HANDLER(WM_WEASEL_SERVICE_NOTIFY, OnServiceNotifyMessage)
   END_MSG_MAP()
@@ -46,6 +48,9 @@ class ServerImpl : public CWindowImpl<ServerImpl, CWindow, ServerWinTraits>
                              WPARAM wParam,
                              LPARAM lParam,
                              BOOL& bHandled);
+  UINT m_pendingSkinCommand = 0;
+  LRESULT OnSkinRetry(UINT, WPARAM, LPARAM, BOOL&);
+  LRESULT OnSkinQuery(UINT, WPARAM, LPARAM, BOOL&);
   LRESULT OnCommand(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
   LRESULT OnServiceNotifyMessage(UINT uMsg,
                                  WPARAM wParam,

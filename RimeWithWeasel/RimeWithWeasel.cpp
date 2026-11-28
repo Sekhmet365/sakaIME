@@ -1,4 +1,5 @@
 ﻿#include "stdafx.h"
+#include <AnimatedSkinPreference.h>
 #include <RimeWithWeasel.h>
 #include <StringAlgorithm.hpp>
 #include <WeaselConstants.h>
@@ -204,6 +205,8 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
     session_status.__synced = false;
     rime_api->free_status(&status);
   }
+  if (auto preference = ReadSkinPreference())
+    session_status.style.animated_skin = *preference;
   m_ui->style() = session_status.style;
   // show session's welcome message :-) if any
   if (eat) {
@@ -522,6 +525,47 @@ bool RimeWithWeaselHandler::_IsDeployerRunning() {
   return deployer_detected;
 }
 
+DWORD RimeWithWeaselHandler::GetAnimatedSkin(DWORD ipc_id) {
+  auto found = m_session_status_map.find(ipc_id);
+  if (found == m_session_status_map.end() || !rime_api || m_disabled)
+    return 0;
+  if (auto preference = ReadSkinPreference())
+    return 1 + static_cast<DWORD>(*preference);
+  UIStyle resolved = m_base_style;
+  RIME_STRUCT(RimeStatus, status);
+  if (rime_api->get_status(found->second.session_id, &status)) {
+    RimeConfig config;
+    if (status.schema_id && rime_api->schema_open(status.schema_id, &config)) {
+      LoadWeaselUIStyle(&config, resolved, false);
+      rime_api->config_close(&config);
+    }
+    rime_api->free_status(&status);
+  }
+  return 1 + static_cast<DWORD>(resolved.animated_skin);
+}
+
+bool RimeWithWeaselHandler::SelectAnimatedSkin(int selection) {
+  if (selection < -1 || selection > 2 ||
+      WriteSkinPreference(selection) != ERROR_SUCCESS)
+    return false;
+  for (auto& pair : m_session_status_map) {
+    const DWORD skin = GetAnimatedSkin(pair.first);
+    if (skin)
+      pair.second.style.animated_skin =
+          static_cast<UIStyle::AnimatedSkin>(skin - 1);
+    pair.second.__synced = false;
+  }
+  auto active = m_session_status_map.find(m_active_session);
+  if (m_ui) {
+    m_ui->style().animated_skin =
+        active != m_session_status_map.end()
+            ? active->second.style.animated_skin
+            : ReadSkinPreference().value_or(m_base_style.animated_skin);
+    m_ui->Refresh();
+  }
+  return true;
+}
+
 void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
   // if m_ui nullptr, _UpdateUI meaningless
   if (!m_ui)
@@ -536,6 +580,15 @@ void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
     weasel_status.disabled = m_disabled;
 
   _GetStatus(weasel_status, ipc_id, weasel_context);
+  const DWORD selected_skin = GetAnimatedSkin(ipc_id);
+  if (selected_skin) {
+    const auto skin = static_cast<UIStyle::AnimatedSkin>(selected_skin - 1);
+    get_session_status(ipc_id).style.animated_skin = skin;
+    if (m_ui->style().animated_skin != skin) {
+      m_ui->style().animated_skin = skin;
+      m_ui->Refresh();
+    }
+  }
 
   SessionStatus& session_status = get_session_status(ipc_id);
   if (rime_api->get_option(session_id, "inline_preedit"))
@@ -572,6 +625,8 @@ void RimeWithWeaselHandler::_LoadSchemaSpecificSettings(
   _UpdateUIStyle(&config, m_ui, false);
   SessionStatus& session_status = get_session_status(ipc_id);
   session_status.style = m_ui->style();
+  if (auto preference = ReadSkinPreference())
+    session_status.style.animated_skin = *preference;
   UIStyle& style = session_status.style;
   // load schema color style config
   const int BUF_SIZE = 255;
@@ -909,6 +964,14 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
       .append(std::to_wstring((int)session_status.style.inline_preedit))
       .append(L"\n");
 
+  const DWORD selected_skin = GetAnimatedSkin(ipc_id);
+  if (selected_skin) {
+    const auto skin = static_cast<UIStyle::AnimatedSkin>(selected_skin - 1);
+    if (session_status.style.animated_skin != skin) {
+      session_status.style.animated_skin = skin;
+      session_status.__synced = false;
+    }
+  }
   // style
   if (!session_status.__synced) {
     std::wstringstream ss;

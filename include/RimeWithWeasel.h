@@ -69,6 +69,9 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
                          bool val);
   virtual void UpdateColorTheme(BOOL darkMode);
 
+  DWORD GetAnimatedSkin(DWORD session_id) override;
+  bool SelectAnimatedSkin(int selection) override;
+
   void OnUpdateUI(std::function<void()> const& cb);
 
  private:

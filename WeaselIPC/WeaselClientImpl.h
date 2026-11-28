@@ -26,6 +26,7 @@ class ClientImpl {
   void UpdateInputPosition(RECT const& rc);
   void FocusIn();
   void FocusOut();
+  DWORD GetAnimatedSkin();
   void TrayCommand(UINT menuId);
   bool GetResponseData(ResponseHandler const& handler);
 

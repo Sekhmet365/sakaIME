@@ -1,6 +1,7 @@
 ﻿#include "stdafx.h"
 #include "WeaselServerImpl.h"
 #include <mutex>
+#include <AnimatedSkinPreference.h>
 #include <Windows.h>
 #include <resource.h>
 #include <WeaselUtility.h>
@@ -27,6 +28,8 @@ class PipeServer : public PipeChannel<DWORD, PipeMessage> {
 using namespace weasel;
 
 extern CAppModule _Module;
+
+static std::mutex g_api_mutex;
 
 ServerImpl::ServerImpl()
     : m_pRequestHandler(NULL),
@@ -107,11 +110,57 @@ LRESULT ServerImpl::OnEndSystemSession(UINT uMsg,
   return 0;
 }
 
+LRESULT ServerImpl::OnSkinRetry(UINT, WPARAM timer, LPARAM, BOOL& handled) {
+  if (timer != 0x534b) {
+    handled = FALSE;
+    return 0;
+  }
+  KillTimer(0x534b);
+  if (m_pendingSkinCommand)
+    OnCommand(WM_COMMAND, m_pendingSkinCommand, 0, handled);
+  return 0;
+}
+
+LRESULT ServerImpl::OnSkinQuery(UINT, WPARAM, LPARAM session, BOOL&) {
+  // Never wait for a pipe worker that may be waiting on a UI thread.
+  std::unique_lock<std::mutex> lock(g_api_mutex, std::try_to_lock);
+  if (!lock.owns_lock() || !m_pRequestHandler)
+    return 0;
+  const DWORD skin =
+      m_pRequestHandler->GetAnimatedSkin(static_cast<DWORD>(session));
+  return skin >= 1 && skin <= 3 ? 0x534b0000 + skin : 0;
+}
+
 LRESULT ServerImpl::OnCommand(UINT uMsg,
                               WPARAM wParam,
                               LPARAM lParam,
                               BOOL& bHandled) {
   UINT uID = LOWORD(wParam);
+  if (uMsg == WM_COMMAND && uID >= ID_WEASELTRAY_SKIN_SAKABAN &&
+      uID <= ID_WEASELTRAY_SKIN_CONFIG) {
+    bool saved = false;
+    {
+      m_pendingSkinCommand = uID;
+      std::unique_lock<std::mutex> guard(g_api_mutex, std::try_to_lock);
+      if (!guard.owns_lock()) {
+        SetTimer(0x534b, 50);
+        return 0;
+      }
+      m_pendingSkinCommand = 0;
+      KillTimer(0x534b);
+      saved = m_pRequestHandler &&
+              m_pRequestHandler->SelectAnimatedSkin(
+                  uID == ID_WEASELTRAY_SKIN_CONFIG
+                      ? -1
+                      : static_cast<int>(uID - ID_WEASELTRAY_SKIN_SAKABAN));
+    }
+    if (saved)
+      NotifySkinPreference();
+    else
+      MessageBoxW(m_hWnd, L"The skin preference could not be saved.",
+                  L"Switch Skin", MB_OK | MB_ICONERROR);
+    return 0;
+  }
   switch (uID) {
     case ID_WEASELTRAY_ENABLE_ASCII:
       m_pRequestHandler->SetOption(lParam, "ascii_mode", true);
@@ -177,8 +226,6 @@ int ServerImpl::Stop() {
   PostMessage(WM_QUIT);
   return 0;
 }
-
-static std::mutex g_api_mutex;
 
 int ServerImpl::Run() {
   // This workaround causes a VC internal error:
@@ -392,6 +439,11 @@ DWORD ServerImpl::OnChangePage(WEASEL_IPC_COMMAND uMsg,
 
 template <typename _Resp>
 void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp) {
+  if (pipe_msg.Msg == WEASEL_IPC_GET_ANIMATED_SKIN) {
+    resp(m_pRequestHandler ? m_pRequestHandler->GetAnimatedSkin(pipe_msg.lParam)
+                           : 0);
+    return;
+  }
   DWORD result;
 
   MAP_PIPE_MSG_HANDLE(pipe_msg.Msg, pipe_msg.wParam, pipe_msg.lParam)

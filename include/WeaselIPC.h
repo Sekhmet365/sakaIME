@@ -32,6 +32,7 @@ enum WEASEL_IPC_COMMAND {
   WEASEL_IPC_SELECT_CANDIDATE_ON_CURRENT_PAGE,
   WEASEL_IPC_HIGHLIGHT_CANDIDATE_ON_CURRENT_PAGE,
   WEASEL_IPC_CHANGE_PAGE,
+  WEASEL_IPC_GET_ANIMATED_SKIN,
   WEASEL_IPC_LAST_COMMAND
 };
 
@@ -84,6 +85,8 @@ struct RequestHandler {
   virtual void StartMaintenance() {}
   virtual void EndMaintenance() {}
   virtual void SetOption(DWORD session_id, const std::string& opt, bool val) {}
+  virtual DWORD GetAnimatedSkin(DWORD session_id) { return 0; }
+  virtual bool SelectAnimatedSkin(int selection) { return false; }
   virtual void UpdateColorTheme(BOOL darkMode) {}
 };
 
@@ -143,6 +146,7 @@ class Client {
   // 输入窗口失去焦点
   void FocusOut();
   // 托盤菜單
+  DWORD GetAnimatedSkin();
   void TrayCommand(UINT menuId);
   // 读取server返回的数据
   bool GetResponseData(ResponseHandler handler);

@@ -19,6 +19,7 @@ class WeaselTSF : public ITfTextInputProcessorEx,
                   public ITfEditSession,
                   public ITfDisplayAttributeProvider {
  public:
+  DWORD CurrentAnimatedSkin() { return m_client.GetAnimatedSkin(); }
   WeaselTSF();
   ~WeaselTSF();
 

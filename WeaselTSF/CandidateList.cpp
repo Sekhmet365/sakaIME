@@ -3,7 +3,16 @@
 #include "WeaselTSF.h"
 #include "CandidateList.h"
 #include <KeyEvent.h>
+#include <AnimatedSkinPreference.h>
 #include <math.h>
+#include <mutex>
+
+namespace {
+std::mutex& SkinEndpointMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+}  // namespace
 
 using namespace std;
 using namespace weasel;
@@ -11,9 +20,83 @@ using namespace weasel;
 CCandidateList::CCandidateList(com_ptr<WeaselTSF> pTextService)
     : _ui(make_unique<UI>()), _tsf(pTextService), _pbShow(TRUE) {
   _cRef = 1;
+  std::lock_guard<std::mutex> lock(SkinEndpointMutex());
+  WNDCLASSW windowClass = {};
+  windowClass.lpfnWndProc = SkinWindowProc;
+  GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                         GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                     reinterpret_cast<LPCWSTR>(&SkinWindowProc),
+                     &windowClass.hInstance);
+  _skinInstance = windowClass.hInstance;
+  windowClass.lpszClassName = weasel::kSkinWindowClass;
+  if (RegisterClassW(&windowClass) ||
+      GetLastError() == ERROR_CLASS_ALREADY_EXISTS)
+    _skinWindow = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, weasel::kSkinWindowClass, L"",
+        WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, windowClass.hInstance, this);
+  if (!_skinWindow)
+    UnregisterClassW(weasel::kSkinWindowClass, windowClass.hInstance);
+  if (_skinWindow)
+    ChangeWindowMessageFilterEx(_skinWindow, weasel::SkinPreferenceMessage(),
+                                MSGFLT_ALLOW, nullptr);
 }
 
-CCandidateList::~CCandidateList() {}
+CCandidateList::~CCandidateList() {
+  std::lock_guard<std::mutex> lock(SkinEndpointMutex());
+  if (_skinWindow) {
+    SetWindowLongPtrW(_skinWindow, GWLP_USERDATA, 0);
+    KillTimer(_skinWindow, 1);
+    DestroyWindow(_skinWindow);
+  }
+  // Unregistration succeeds once the last endpoint in this module is gone.
+  UnregisterClassW(weasel::kSkinWindowClass, _skinInstance);
+}
+
+LRESULT CALLBACK CCandidateList::SkinWindowProc(HWND window,
+                                                UINT message,
+                                                WPARAM wParam,
+                                                LPARAM lParam) {
+  if (message == WM_NCCREATE) {
+    auto create = reinterpret_cast<CREATESTRUCTW*>(lParam);
+    SetWindowLongPtrW(window, GWLP_USERDATA,
+                      reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+  }
+  auto self = reinterpret_cast<CCandidateList*>(
+      GetWindowLongPtrW(window, GWLP_USERDATA));
+  if ((message == weasel::SkinPreferenceMessage() ||
+       (message == WM_TIMER && wParam == 1)) &&
+      self) {
+    self->RefreshAnimatedSkin();
+    return 0;
+  }
+  if (message == WM_NCDESTROY) {
+    if (self)
+      self->_skinWindow = nullptr;
+    SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+  }
+  return DefWindowProcW(window, message, wParam, lParam);
+}
+
+void CCandidateList::RefreshAnimatedSkin() {
+  // Query current server state instead of trusting queued notification
+  // payloads.
+  const DWORD selected = _tsf->CurrentAnimatedSkin();
+  if (selected >= 1 && selected <= 3) {
+    _confirmedSkin = selected;
+    if (_skinWindow)
+      KillTimer(_skinWindow, 1);
+  } else if (_skinWindow) {
+    SetTimer(_skinWindow, 1, 500, nullptr);
+  }
+  if (!_confirmedSkin)
+    return;
+  const auto skin = static_cast<UIStyle::AnimatedSkin>(_confirmedSkin - 1);
+  _style.animated_skin = skin;
+  if (_ui->style().animated_skin != skin) {
+    _ui->style().animated_skin = skin;
+    _ui->Refresh();
+  }
+}
 
 STDMETHODIMP CCandidateList::QueryInterface(REFIID riid, void** ppvObj) {
   if (ppvObj == nullptr) {
@@ -199,6 +282,7 @@ STDMETHODIMP CCandidateList::FinalizeExactCompositionString() {
 }
 
 void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
+  RefreshAnimatedSkin();
   if (_ui->style().inline_preedit) {
     _ui->style().client_caps |= weasel::INLINE_PREEDIT_CAPABLE;
   } else {
@@ -219,7 +303,10 @@ void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
 }
 
 void CCandidateList::UpdateStyle(const UIStyle& sty) {
+  _style = sty;
   _ui->style() = sty;
+  RefreshAnimatedSkin();
+  _ui->Refresh();
 }
 
 void CCandidateList::UpdateInputPosition(RECT const& rc) {
@@ -312,6 +399,7 @@ void CCandidateList::StartUI() {
   // pUIElementMgr->UpdateUIElement(uiid);
   if (_pbShow) {
     _ui->style() = _style;
+    RefreshAnimatedSkin();
     _MakeUIWindow();
     if (!_ui_warmed_up && _ui->hwnd() != nullptr) {
       // Warm up render resources before first visible paint in TSF path.

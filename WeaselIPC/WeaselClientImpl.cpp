@@ -138,6 +138,25 @@ void ClientImpl::FocusOut() {
   _SendMessage(WEASEL_IPC_FOCUS_OUT, 0, session_id);
 }
 
+DWORD ClientImpl::GetAnimatedSkin() {
+  if (!_Active())
+    return 0;
+  HWND server = FindWindowW(WEASEL_IPC_WINDOW, nullptr);
+  DWORD serverProcess = 0;
+  GetWindowThreadProcessId(server, &serverProcess);
+  if (serverProcess == GetCurrentProcessId())
+    return 0;
+  DWORD_PTR result = 0;
+  // No pointers or pipe buffers cross this bounded, non-reentrant query.
+  if (!server ||
+      !SendMessageTimeoutW(server, WEASEL_IPC_GET_ANIMATED_SKIN, 0, session_id,
+                           SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &result))
+    return 0;
+  return result >= 0x534b0001 && result <= 0x534b0003
+             ? static_cast<DWORD>(result - 0x534b0000)
+             : 0;
+}
+
 void ClientImpl::TrayCommand(UINT menuId) {
   _SendMessage(WEASEL_IPC_TRAY_COMMAND, menuId, session_id);
 }
@@ -270,6 +289,10 @@ void Client::StartMaintenance() {
 
 void Client::EndMaintenance() {
   m_pImpl->EndMaintenance();
+}
+
+DWORD Client::GetAnimatedSkin() {
+  return m_pImpl->GetAnimatedSkin();
 }
 
 void Client::TrayCommand(UINT menuId) {
