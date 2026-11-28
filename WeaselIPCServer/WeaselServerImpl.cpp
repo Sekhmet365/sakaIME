@@ -157,8 +157,8 @@ LRESULT ServerImpl::OnCommand(UINT uMsg,
     if (saved)
       NotifySkinPreference();
     else
-      MessageBoxW(m_hWnd, L"The skin preference could not be saved.",
-                  L"Switch Skin", MB_OK | MB_ICONERROR);
+      ::MessageBoxW(m_hWnd, L"The skin preference could not be saved.",
+                    L"Switch Skin", MB_OK | MB_ICONERROR);
     return 0;
   }
   switch (uID) {
