@@ -318,7 +318,7 @@ std::wstring WeaselTSF::_GetRootDir() {
 }
 
 void WeaselTSF::_HandleLangBarMenuSelect(UINT wID) {
-  if (SkinSelectionForCommand(wID)) {
+  if (weasel::SkinSelectionForCommand(wID)) {
     HWND server = ::FindWindowW(WEASEL_IPC_WINDOW, nullptr);
     if (!server || !::PostMessageW(server, WM_COMMAND, wID, 0))
       LOG(ERROR) << "Failed to post skin selection to server";
