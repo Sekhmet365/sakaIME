@@ -286,6 +286,8 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="PngSkin.cpp" />
+    <ClCompile Include="PngSkinLayout.cpp" />
     <ClCompile Include="d2d.cpp" />
     <ClCompile Include="FullScreenLayout.cpp" />
     <ClCompile Include="HorizontalLayout.cpp" />
@@ -297,6 +299,8 @@
     <ClCompile Include="WeaselUI.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="PngSkin.h" />
+    <ClInclude Include="PngSkinLayout.h" />
     <ClInclude Include="d2d.h" />
     <ClInclude Include="FullScreenLayout.h" />
     <ClInclude Include="HorizontalLayout.h" />

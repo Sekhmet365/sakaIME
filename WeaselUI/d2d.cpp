@@ -92,6 +92,7 @@ HRESULT DeviceResources::EnsureInitialized() {
 }
 
 void DeviceResources::Reset() {
+  ++generation_;
   // release shared device resources so they can be recreated
   SafeReleaseAll(direct3dDevice, dxgiDevice, dxFactory, d2Factory, d2Device,
                  dcompDevice, m_pWriteFactory, wicFactory);
@@ -113,6 +114,7 @@ void D2D::ClearDeviceDependentCaches() {
 }
 
 void D2D::ReleaseWindowResources() {
+  tipsy.ClearGpu();
   // detach DC target first
   if (dc)
     dc->SetTarget(nullptr);
@@ -153,6 +155,7 @@ D2D::~D2D() {
 }
 
 void D2D::InitDirect2D() {
+  tipsy.ClearGpu();
   // clear device-dependent caches before reinitializing
   ClearDeviceDependentCaches();
   cachedIcon = nullptr;
@@ -172,6 +175,7 @@ void D2D::InitDirect2D() {
   dxFactory = DeviceResources::Get().dxFactory;
   d2Factory = DeviceResources::Get().d2Factory;
   d2Device = DeviceResources::Get().d2Device;
+  deviceGeneration = DeviceResources::Get().Generation();
   dcompDevice = DeviceResources::Get().dcompDevice;
   m_pWriteFactory = DeviceResources::Get().m_pWriteFactory;
 

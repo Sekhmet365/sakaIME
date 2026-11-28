@@ -3,6 +3,7 @@ target("WeaselUI")
   add_links("user32", "Shlwapi", "dwmapi","shcore", "gdi32", "Shell32", "d2d1", "dwrite", 'dxgi', 'd3d11', 'dcomp')
   add_links('windowscodecs', 'ole32')
   set_languages("c++17")
+  -- Includes PngSkin.cpp and PngSkinLayout.cpp.
   add_files("./*.cpp")
   add_defines('INITGUID')
   if is_plat('windows') then

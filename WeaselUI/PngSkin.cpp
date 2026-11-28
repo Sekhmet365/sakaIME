@@ -1,0 +1,243 @@
+#include "PngSkin.h"
+#include <WeaselUtility.h>
+#include <wincodec.h>
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <string>
+
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
+
+using namespace weasel;
+using Microsoft::WRL::ComPtr;
+namespace fs = std::filesystem;
+
+const TipsySkinDescriptor& weasel::TipsyDescriptor() {
+  static const TipsySkinDescriptor descriptor;
+  return descriptor;
+}
+
+namespace {
+fs::path UserRoot() {
+  std::wstring path;
+  if (RegGetStringValue(HKEY_CURRENT_USER, L"Software\\Rime\\Weasel",
+                        L"RimeUserDir", path) == ERROR_SUCCESS &&
+      !path.empty())
+    return path;
+  wchar_t expanded[32768] = {};
+  DWORD length = ExpandEnvironmentStringsW(L"%APPDATA%\\Rime", expanded, 32768);
+  return length && length <= 32768 ? fs::path(expanded) : fs::path();
+}
+
+fs::path BundledRoot() {
+  for (REGSAM view : {KEY_WOW64_32KEY, KEY_WOW64_64KEY}) {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Rime\\Weasel", 0,
+                      KEY_QUERY_VALUE | view, &key) != ERROR_SUCCESS)
+      continue;
+    wchar_t value[32768] = {};
+    DWORD size = sizeof(value);
+    LSTATUS result = RegGetValueW(key, nullptr, L"WeaselRoot", RRF_RT_REG_SZ,
+                                  nullptr, value, &size);
+    RegCloseKey(key);
+    if (result == ERROR_SUCCESS && value[0])
+      return value;
+  }
+  // Resolve our module, never the executable of a TSF host application.
+  HMODULE module = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          reinterpret_cast<LPCWSTR>(&TipsyDescriptor), &module))
+    return {};
+  wchar_t file[32768] = {};
+  DWORD length = GetModuleFileNameW(module, file, 32768);
+  return length && length < 32768 ? fs::path(file).parent_path() : fs::path();
+}
+
+fs::path PackageRoot() {
+  const auto& descriptor = TipsyDescriptor();
+  for (const auto& base : {UserRoot(), BundledRoot()}) {
+    if (base.empty())
+      continue;
+    fs::path package = base / L"skins" / L"tipsy_couple";
+    bool complete = true;
+    for (const auto& asset : descriptor.assets) {
+      std::error_code error;
+      if (!fs::is_regular_file(package / asset.path, error) || error) {
+        complete = false;
+        break;
+      }
+    }
+    if (complete)
+      return package;
+  }
+  return {};
+}
+
+void DrawBitmap(ID2D1DeviceContext* context,
+                ID2D1Bitmap1* bitmap,
+                const D2D1_RECT_F& destination,
+                const D2D1_RECT_F& source,
+                float opacity = 1) {
+  context->DrawBitmap(bitmap, &destination, opacity,
+                      D2D1_INTERPOLATION_MODE_LINEAR, &source, nullptr);
+}
+}  // namespace
+
+bool PngSkin::Load() {
+  const auto& descriptor = TipsyDescriptor();
+  const fs::path package = PackageRoot();
+  if (package.empty())
+    return false;
+  ComPtr<IWICImagingFactory> factory;
+  if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                              CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))))
+    return false;
+  // Commit only complete, validated packages. No WIC objects cross threads.
+  decltype(pixels_) pixels;
+  size_t total = 0;
+  for (size_t i = 0; i < pixels.size(); ++i) {
+    const auto& spec = descriptor.assets[i];
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICFormatConverter> converter;
+    UINT width = 0, height = 0;
+    if (FAILED(factory->CreateDecoderFromFilename(
+            (package / spec.path).c_str(), nullptr, GENERIC_READ,
+            WICDecodeMetadataCacheOnLoad, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame)) ||
+        FAILED(frame->GetSize(&width, &height)) || width != spec.width ||
+        height != spec.height)
+      return false;
+    const size_t bytes = static_cast<size_t>(width) * height * 4;
+    if (bytes > descriptor.maximumDecodedBytes - total)
+      return false;
+    total += bytes;
+    if (FAILED(factory->CreateFormatConverter(&converter)) ||
+        FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
+                                     WICBitmapDitherTypeNone, nullptr, 0,
+                                     WICBitmapPaletteTypeCustom)))
+      return false;
+    pixels[i].resize(bytes);
+    if (FAILED(converter->CopyPixels(
+            nullptr, width * 4, static_cast<UINT>(bytes), pixels[i].data())))
+      return false;
+  }
+  pixels_ = std::move(pixels);
+  decoded_ = true;
+  return true;
+}
+
+bool PngSkin::Prepare(ID2D1DeviceContext* context, bool retryFailed) {
+  if (retryFailed && !decoded_)
+    attempted_ = false;
+  if (!attempted_) {
+    attempted_ = true;
+    try {
+      if (!Load())
+        LOG(ERROR) << "Tipsy Couple assets unavailable; using ordinary Weasel";
+    } catch (const std::exception& exception) {
+      LOG(ERROR) << "Tipsy Couple asset preparation failed: "
+                 << exception.what();
+    }
+  }
+  return decoded_ && Upload(context);
+}
+
+void PngSkin::ClearGpu() {
+  for (auto& bitmap : bitmaps_)
+    bitmap.Reset();
+  context_ = nullptr;
+}
+
+bool PngSkin::Ready(ID2D1DeviceContext* context) const {
+  return context && context_ == context && bitmaps_[0];
+}
+
+bool PngSkin::Upload(ID2D1DeviceContext* context) {
+  if (Ready(context))
+    return true;
+  ClearGpu();
+  if (!context || !decoded_)
+    return false;
+  decltype(bitmaps_) bitmaps;
+  const auto& descriptor = TipsyDescriptor();
+  const auto properties =
+      D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                              D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,
+                                                D2D1_ALPHA_MODE_PREMULTIPLIED),
+                              96, 96);
+  for (size_t i = 0; i < bitmaps.size(); ++i) {
+    const auto& spec = descriptor.assets[i];
+    if (FAILED(context->CreateBitmap(D2D1::SizeU(spec.width, spec.height),
+                                     pixels_[i].data(), spec.width * 4,
+                                     &properties, &bitmaps[i])))
+      return false;
+  }
+  bitmaps_ = std::move(bitmaps);
+  context_ = context;
+  return true;
+}
+
+void PngSkin::Draw(ID2D1DeviceContext* context,
+                   const RECT& panel,
+                   float dpiScale) {
+  if (!Ready(context))
+    return;
+  const auto& d = TipsyDescriptor();
+  const float scale =
+      static_cast<float>(panel.bottom - panel.top) / d.assets[d.Left].height;
+  const float seamLeft =
+      std::round(panel.left + d.assets[d.Left].width * scale);
+  const float seamRight =
+      std::round(panel.right - d.assets[d.Right].width * scale);
+  const float x[] = {static_cast<float>(panel.left), seamLeft, seamRight,
+                     static_cast<float>(panel.right)};
+  for (int slice = 0; slice < 3; ++slice) {
+    const int asset = d.Left + slice;
+    const auto& spec = d.assets[asset];
+    DrawBitmap(context, bitmaps_[asset].Get(),
+               D2D1::RectF(x[slice], static_cast<float>(panel.top),
+                           x[slice + 1], static_cast<float>(panel.bottom)),
+               D2D1::RectF(0, 0, static_cast<float>(spec.width),
+                           static_cast<float>(spec.height)));
+  }
+  const auto& spec = d.assets[d.Characters];
+  const float characterScale = d.characterWidth * dpiScale / spec.width;
+  const float left =
+      (panel.left + panel.right - spec.width * characterScale) / 2;
+  const float top = panel.top + d.panelTopEdgeY * scale -
+                    d.pawAnchorY * characterScale + d.pawOverlap * dpiScale;
+  DrawBitmap(context, bitmaps_[d.Characters].Get(),
+             D2D1::RectF(left, top, left + spec.width * characterScale,
+                         top + spec.height * characterScale),
+             D2D1::RectF(0, 0, static_cast<float>(spec.width),
+                         static_cast<float>(spec.height)));
+}
+
+void PngSkin::DrawHighlight(ID2D1DeviceContext* context,
+                            const RECT& rect,
+                            float opacity) {
+  if (!Ready(context) || rect.right <= rect.left || rect.bottom <= rect.top)
+    return;
+  const auto& d = TipsyDescriptor();
+  const auto& spec = d.assets[d.Highlight];
+  const float scale =
+      (std::min)(static_cast<float>(rect.bottom - rect.top) / spec.height,
+                 (rect.right - rect.left) /
+                     (2 * d.highlightCap + d.highlightMinimumCenter));
+  const float cap = d.highlightCap * scale;
+  const float top = (rect.top + rect.bottom - spec.height * scale) / 2;
+  const float bottom = top + spec.height * scale;
+  const float sourceX[] = {0, d.highlightCap, spec.width - d.highlightCap,
+                           static_cast<float>(spec.width)};
+  const float x[] = {static_cast<float>(rect.left), rect.left + cap,
+                     rect.right - cap, static_cast<float>(rect.right)};
+  for (int slice = 0; slice < 3; ++slice)
+    DrawBitmap(context, bitmaps_[d.Highlight].Get(),
+               D2D1::RectF(x[slice], top, x[slice + 1], bottom),
+               D2D1::RectF(sourceX[slice], 0, sourceX[slice + 1],
+                           static_cast<float>(spec.height)),
+               opacity);
+}

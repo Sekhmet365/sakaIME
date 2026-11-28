@@ -12,8 +12,9 @@ SakaIME is a customized Windows Rime Weasel fork.
 ## Current goal
 Support style/animated_skin: sakaban, tipsy_couple and default.
 Missing global values select Sakaban; missing or invalid schema values preserve inheritance.
-Sakaban retains its existing drawings and interactions. tipsy_couple currently uses ordinary
-Weasel rendering and margins; PNG loading and artwork are future work.
+Sakaban retains its existing drawings and interactions. tipsy_couple uses the supplied
+static PNG package when preparation succeeds; otherwise it uses ordinary Weasel.
+Character animation and manifest-driven skin definitions remain future work.
 Animated skins currently apply only to non-fullscreen horizontal candidate layouts.
 
 ## Development constraints
@@ -66,3 +67,33 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
 - TSF skin commands post WM_COMMAND directly to the server window, avoiding
   synchronous pipe forwarding and preserving the existing deferred server handler.
 - Menu construction failures are logged; unrelated menu entries remain available.
+
+## Static PNG skin contract
+- WeaselUI/PngSkin.h owns the typed TipsySkinDescriptor. All source dimensions,
+  filenames, 320-DIP character width, source paw anchor y=640, 1-DIP overlap,
+  source panel edge y=51, padding, highlight cap and cache/layout limits live there.
+- Panel slices use full 352-pixel canvases and one uniform vertical/cap scale.
+  Only the center stretches horizontally. Shared rounded destination seams prevent
+  raster gaps. Character width is independent of panel width and uses uniform scaling.
+- PngSkinLayout reuses HorizontalLayout measurement/wrapping, conservatively reserves
+  cap/padding space, then translates all candidate, text, paging, status and preedit
+  span rectangles by the same character reservation. Pathological layouts fall back.
+  Decorative minimum width can exceed a configured max_width; text is never squeezed.
+- PngSkin discovers a complete five-file package in RimeUserDir/skins/tipsy_couple
+  before installation-root/skins/tipsy_couple. Installation-root lookup checks both
+  registry views and falls back to our module directory, never the TSF host executable.
+  A complete but corrupt user package falls back to ordinary rendering, not mixed assets.
+- WIC decoding converts to 32bpp premultiplied BGRA and commits CPU pixels atomically.
+  All five source canvas sizes must match the descriptor. CPU storage is capped at
+  32 MiB per D2D owner (the supplied package uses about 8.8 MiB).
+- Preparation runs only in Refresh. CPU pixels survive context recreation. GPU bitmaps
+  are per D2D context, uploaded atomically and cleared on context recreation/release.
+  DeviceResources generations invalidate other contexts after a shared device reset.
+- Successful packages remain cached for the owner's lifetime. Failed preparation is
+  negatively cached until skin reselection or owner recreation. No per-paint file access.
+- Tipsy Couple remains static and never starts the 33 ms animation timer.
+  Selected highlights use proportional PNG ends; hover uses reduced opacity.
+- Installer includes the five originals directly. Upgrade/uninstall deletes only known
+  bundled filenames and empty directories, preserving user packages and other files.
+- skins/tipsy_couple/SHA256SUMS.txt records the protected artwork hashes.
+  test/TestTipsySkinAssets.ps1 verifies hashes and PNG canvas contracts.

@@ -373,9 +373,10 @@ struct UIStyle {
         client_caps(0) {}
   // Unsupported layouts and skins without a renderer use ordinary Weasel.
   AnimatedSkin EffectiveAnimatedSkin(size_t candidate_count) const {
-    return animated_skin == AnimatedSkin::Sakaban &&
+    return (animated_skin == AnimatedSkin::Sakaban ||
+            animated_skin == AnimatedSkin::TipsyCouple) &&
                    layout_type == LAYOUT_HORIZONTAL && candidate_count > 0
-               ? AnimatedSkin::Sakaban
+               ? animated_skin
                : AnimatedSkin::Default;
   }
 

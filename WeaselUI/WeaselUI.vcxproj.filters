@@ -21,6 +21,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="PngSkin.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PngSkinLayout.cpp">
+      <Filter>Source Files\Layouts</Filter>
+    </ClCompile>
     <ClCompile Include="d2d.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -50,6 +56,12 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="PngSkin.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="PngSkinLayout.h">
+      <Filter>Header Files\Layouts</Filter>
+    </ClInclude>
     <ClInclude Include="d2d.h">
       <Filter>Header Files</Filter>
     </ClInclude>

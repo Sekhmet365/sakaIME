@@ -3,6 +3,8 @@
 #define D2D_H
 
 #include <atltypes.h>
+#include "PngSkin.h"
+#include <atomic>
 #include <WeaselIPCData.h>
 #include <cstdint>
 #include <d2d1.h>
@@ -63,6 +65,7 @@ class DeviceResources {
   HRESULT EnsureInitialized();
   // release and reinitialize device resources (used on device lost)
   void Reset();
+  uint64_t Generation() const { return generation_.load(); }
 
   ComPtr<ID3D11Device> direct3dDevice;
   ComPtr<IDXGIDevice> dxgiDevice;
@@ -76,6 +79,7 @@ class DeviceResources {
  private:
   DeviceResources();
   bool initialized;
+  std::atomic<uint64_t> generation_{0};
 };
 
 struct IsToRoundStruct {
@@ -158,6 +162,8 @@ struct D2D {
   PtTextFormat pCommentFormat;
   ComPtr<IDWriteFactory2> m_pWriteFactory;
   ComPtr<ID2D1SolidColorBrush> m_pBrush;
+  PngSkin tipsy;
+  uint64_t deviceGeneration = 0;
   HICON cachedIcon = nullptr;
   ComPtr<ID2D1Bitmap1> cachedIconBitmap;
   struct CachedTextFormat {

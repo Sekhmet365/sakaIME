@@ -176,6 +176,17 @@ call_uninstaller:
   ; recover back to 32bit view
   SetRegView 32
   ; Remove files and uninstaller
+  ; Remove only bundled files; never recursively remove user skin packages.
+  Delete "$R1\skins\tipsy_couple\SHA256SUMS.txt"
+  Delete "$R1\skins\tipsy_couple\characters\couple_idle.png"
+  Delete "$R1\skins\tipsy_couple\panel\panel_left.png"
+  Delete "$R1\skins\tipsy_couple\panel\panel_center.png"
+  Delete "$R1\skins\tipsy_couple\panel\panel_right.png"
+  Delete "$R1\skins\tipsy_couple\panel\candidate_highlight.png"
+  RMDir "$R1\skins\tipsy_couple\characters"
+  RMDir "$R1\skins\tipsy_couple\panel"
+  RMDir "$R1\skins\tipsy_couple"
+  RMDir "$R1\skins"
   Delete  "$R1\data\opencc\*.*"
   Delete  "$R1\data\*.*"
   Delete  "$R1\*.*"
@@ -281,6 +292,16 @@ program_files:
 
   File "WeaselSetup.exe"
   File "WeaselLanguageProfile.ps1"
+  ; Production skin assets: preserve bytes and directory structure.
+  SetOutPath "$INSTDIR\skins\tipsy_couple"
+  File "..\skins\tipsy_couple\SHA256SUMS.txt"
+  SetOutPath "$INSTDIR\skins\tipsy_couple\characters"
+  File "..\skins\tipsy_couple\characters\couple_idle.png"
+  SetOutPath "$INSTDIR\skins\tipsy_couple\panel"
+  File "..\skins\tipsy_couple\panel\panel_left.png"
+  File "..\skins\tipsy_couple\panel\panel_center.png"
+  File "..\skins\tipsy_couple\panel\panel_right.png"
+  File "..\skins\tipsy_couple\panel\candidate_highlight.png"
   ; shared data files
   SetOutPath $INSTDIR\data
   File "data\*.yaml"
@@ -395,6 +416,17 @@ Section "Uninstall"
 
   ; Remove files and uninstaller
   SetOutPath $TEMP
+  ; Remove only bundled files; never recursively remove user skin packages.
+  Delete "$INSTDIR\skins\tipsy_couple\SHA256SUMS.txt"
+  Delete "$INSTDIR\skins\tipsy_couple\characters\couple_idle.png"
+  Delete "$INSTDIR\skins\tipsy_couple\panel\panel_left.png"
+  Delete "$INSTDIR\skins\tipsy_couple\panel\panel_center.png"
+  Delete "$INSTDIR\skins\tipsy_couple\panel\panel_right.png"
+  Delete "$INSTDIR\skins\tipsy_couple\panel\candidate_highlight.png"
+  RMDir "$INSTDIR\skins\tipsy_couple\characters"
+  RMDir "$INSTDIR\skins\tipsy_couple\panel"
+  RMDir "$INSTDIR\skins\tipsy_couple"
+  RMDir "$INSTDIR\skins"
   Delete  "$INSTDIR\data\opencc\*.*"
   Delete  "$INSTDIR\data\*.*"
   Delete  "$INSTDIR\*.*"
