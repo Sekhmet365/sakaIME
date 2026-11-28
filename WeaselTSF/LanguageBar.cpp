@@ -6,32 +6,50 @@
 #include "LanguageBar.h"
 #include "CandidateList.h"
 #include <WeaselUtility.h>
+#include <SkinMenu.h>
+#include <vector>
 
 static const DWORD LANGBARITEMSINK_COOKIE = 0x42424242;
 
-static void HMENU2ITfMenu(HMENU hMenu, ITfMenu* pTfMenu) {
-  /* NOTE: Only limited functions are supported */
-  int N = GetMenuItemCount(hMenu);
-  for (int i = 0; i < N; i++) {
-    MENUITEMINFO mii;
-    mii.cbSize = sizeof(MENUITEMINFO);
-    mii.fMask = MIIM_FTYPE | MIIM_ID | MIIM_STRING;
-    mii.dwTypeData = NULL;
-    if (GetMenuItemInfo(hMenu, i, TRUE, &mii)) {
-      UINT id = mii.wID;
-      if (mii.fType == MFT_SEPARATOR)
-        pTfMenu->AddMenuItem(id, TF_LBMENUF_SEPARATOR, NULL, NULL, NULL, 0,
-                             NULL);
-      else if (mii.fType == MFT_STRING) {
-        mii.dwTypeData = (LPWSTR)malloc(sizeof(WCHAR) * (mii.cch + 1));
-        mii.cch++;
-        if (GetMenuItemInfo(hMenu, i, TRUE, &mii))
-          pTfMenu->AddMenuItem(id, 0, NULL, NULL, mii.dwTypeData, mii.cch,
-                               NULL);
-        free(mii.dwTypeData);
-      }
-    }
+static HRESULT HMENU2ITfMenu(HMENU menu, ITfMenu* target) {
+  if (!target)
+    return E_POINTER;
+  const int count = ::GetMenuItemCount(menu);
+  if (count < 0)
+    return E_FAIL;
+  for (int i = 0; i < count; ++i) {
+    MENUITEMINFOW item = {};
+    item.cbSize = sizeof(item);
+    item.fMask = MIIM_FTYPE | MIIM_ID | MIIM_STRING | MIIM_STATE | MIIM_SUBMENU;
+    if (!::GetMenuItemInfoW(menu, i, TRUE, &item))
+      return E_FAIL;
+    DWORD flags = 0;
+    if (item.fType & MFT_SEPARATOR)
+      flags |= TF_LBMENUF_SEPARATOR;
+    if (item.hSubMenu)
+      flags |= TF_LBMENUF_SUBMENU;
+    if (item.fState & MFS_CHECKED)
+      flags |= (item.fType & MFT_RADIOCHECK) ? TF_LBMENUF_RADIOCHECKED
+                                             : TF_LBMENUF_CHECKED;
+    if (item.fState & MFS_DISABLED)
+      flags |= TF_LBMENUF_GRAYED;
+    std::vector<wchar_t> text(item.cch + 1, L'\0');
+    item.dwTypeData = text.data();
+    item.cch = static_cast<UINT>(text.size());
+    if (!::GetMenuItemInfoW(menu, i, TRUE, &item))
+      return E_FAIL;
+    ITfMenu* child = nullptr;
+    HRESULT result =
+        target->AddMenuItem(item.wID, flags, nullptr, nullptr, text.data(),
+                            item.cch, item.hSubMenu ? &child : nullptr);
+    if (SUCCEEDED(result) && item.hSubMenu)
+      result = child ? HMENU2ITfMenu(item.hSubMenu, child) : E_FAIL;
+    if (child)
+      child->Release();
+    if (FAILED(result))
+      return result;
   }
+  return S_OK;
 }
 
 static LPCWSTR GetWeaselRegName() {
@@ -171,23 +189,30 @@ STDMETHODIMP CLangBarItemButton::OnClick(TfLBIClick click,
       } else {
         menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP));
       }
-      HMENU popupMenu = GetSubMenu(menu, 0);
+      weasel::OwnedMenu owned(menu);
+      HMENU popupMenu = ::GetSubMenu(menu, 0);
+      if (!popupMenu)
+        return E_FAIL;
+      if (!weasel::AddSkinSubmenu(popupMenu))
+        LOG(ERROR) << "Failed to construct Switch Skin submenu";
       UINT wID = TrackPopupMenuEx(
           popupMenu, TPM_NONOTIFY | TPM_RETURNCMD | TPM_HORPOSANIMATION, pt.x,
           pt.y, hwnd, NULL);
-      DestroyMenu(menu);
-      _pTextService->_HandleLangBarMenuSelect(wID);
+      if (wID)
+        _pTextService->_HandleLangBarMenuSelect(wID);
     }
   }
   return S_OK;
 }
 
 STDMETHODIMP CLangBarItemButton::InitMenu(ITfMenu* pMenu) {
-  HMENU menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP));
-  HMENU popupMenu = GetSubMenu(menu, 0);
-  HMENU2ITfMenu(popupMenu, pMenu);
-  DestroyMenu(menu);
-  return S_OK;
+  weasel::OwnedMenu menu(::LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP)));
+  HMENU popupMenu = ::GetSubMenu(menu.get(), 0);
+  if (!popupMenu)
+    return E_FAIL;
+  if (!weasel::AddSkinSubmenu(popupMenu))
+    LOG(ERROR) << "Failed to construct Switch Skin submenu";
+  return HMENU2ITfMenu(popupMenu, pMenu);
 }
 
 STDMETHODIMP CLangBarItemButton::OnMenuSelect(UINT wID) {
@@ -293,6 +318,12 @@ std::wstring WeaselTSF::_GetRootDir() {
 }
 
 void WeaselTSF::_HandleLangBarMenuSelect(UINT wID) {
+  if (wID >= ID_WEASELTRAY_SKIN_SAKABAN && wID <= ID_WEASELTRAY_SKIN_CONFIG) {
+    HWND server = ::FindWindowW(WEASEL_IPC_WINDOW, nullptr);
+    if (!server || !::PostMessageW(server, WM_COMMAND, wID, 0))
+      LOG(ERROR) << "Failed to post skin selection to server";
+    return;
+  }
   std::wstring dir{};
   switch (wID) {
     case ID_WEASELTRAY_RERUN_SERVICE:

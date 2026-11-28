@@ -1,7 +1,7 @@
 ﻿#include "stdafx.h"
 #include "WeaselTrayIcon.h"
 #include <atlstr.h>
-#include <AnimatedSkinPreference.h>
+#include <SkinMenu.h>
 
 // nasty
 #include <resource.h>
@@ -19,27 +19,8 @@ WeaselTrayIcon::WeaselTrayIcon(weasel::UI& ui)
       m_disabled(false) {}
 
 void WeaselTrayIcon::CustomizeMenu(HMENU hMenu) {
-  HMENU skins = CreatePopupMenu();
-  if (!skins)
-    return;
-  AppendMenuW(skins, MF_STRING, ID_WEASELTRAY_SKIN_SAKABAN, L"Sakaban");
-  AppendMenuW(skins, MF_STRING, ID_WEASELTRAY_SKIN_TIPSY, L"Tipsy Couple");
-  AppendMenuW(skins, MF_STRING, ID_WEASELTRAY_SKIN_CLASSIC, L"Classic Weasel");
-  AppendMenuW(skins, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(skins, MF_STRING, ID_WEASELTRAY_SKIN_CONFIG,
-              L"Use Configuration Default");
-  const auto preference = weasel::ReadSkinPreference();
-  const UINT selected =
-      !preference ? ID_WEASELTRAY_SKIN_CONFIG
-      : *preference == weasel::UIStyle::AnimatedSkin::Sakaban
-          ? ID_WEASELTRAY_SKIN_SAKABAN
-      : *preference == weasel::UIStyle::AnimatedSkin::TipsyCouple
-          ? ID_WEASELTRAY_SKIN_TIPSY
-          : ID_WEASELTRAY_SKIN_CLASSIC;
-  CheckMenuItem(skins, selected, MF_BYCOMMAND | MF_CHECKED);
-  if (!InsertMenuW(hMenu, 0, MF_BYPOSITION | MF_POPUP,
-                   reinterpret_cast<UINT_PTR>(skins), L"Switch Skin"))
-    DestroyMenu(skins);
+  if (!weasel::AddSkinSubmenu(hMenu))
+    LOG(ERROR) << "Failed to construct Switch Skin submenu";
 }
 
 BOOL WeaselTrayIcon::Create(HWND hTargetWnd) {

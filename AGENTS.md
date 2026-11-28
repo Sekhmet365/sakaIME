@@ -56,3 +56,13 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
 - Notification class registration and removal are serialized within the TSF module.
 - The added query command requires matching client/server binaries; UIStyle archive
   fields are unchanged. Mixed versions fail the query safely but lack live switching.
+
+## Skin menu entry points
+- include/SkinMenu.h builds the shared checked submenu with scoped HMENU ownership.
+- Server WeaselTrayIcon::CustomizeMenu and TSF CLangBarItemButton::OnClick and
+  InitMenu all invoke the same builder without changing localized resources.
+- HMENU2ITfMenu recursively copies submenu trees, command IDs, separators, checked,
+  radio-checked and disabled states, and releases returned ITfMenu interfaces.
+- TSF skin commands post WM_COMMAND directly to the server window, avoiding
+  synchronous pipe forwarding and preserving the existing deferred server handler.
+- Menu construction failures are logged; unrelated menu entries remain available.
