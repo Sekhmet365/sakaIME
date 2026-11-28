@@ -75,7 +75,7 @@ void PngSkinLayout::DoLayout() {
           (d.assets[d.Characters].height - d.pawAnchorY) * characterScale +
           d.pawOverlap * dpi;
       _contentSize.cy = (std::max)(
-          _contentSize.cy, static_cast<int>(std::ceil(characterBottom)));
+          _contentSize.cy, static_cast<LONG>(std::ceil(characterBottom)));
       valid_ = _contentSize.cy <= d.maximumWindowExtent;
       return;
     }
