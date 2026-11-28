@@ -81,7 +81,7 @@ void CCandidateList::RefreshAnimatedSkin() {
   // Query current server state instead of trusting queued notification
   // payloads.
   const DWORD selected = _tsf->CurrentAnimatedSkin();
-  if (selected >= 1 && selected <= 3) {
+  if (selected >= 1 && selected <= 4) {
     _confirmedSkin = selected;
     if (_skinWindow)
       KillTimer(_skinWindow, 1);

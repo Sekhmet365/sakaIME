@@ -128,7 +128,7 @@ LRESULT ServerImpl::OnSkinQuery(UINT, WPARAM, LPARAM session, BOOL&) {
     return 0;
   const DWORD skin =
       m_pRequestHandler->GetAnimatedSkin(static_cast<DWORD>(session));
-  return skin >= 1 && skin <= 3 ? 0x534b0000 + skin : 0;
+  return skin >= 1 && skin <= 4 ? 0x534b0000 + skin : 0;
 }
 
 LRESULT ServerImpl::OnCommand(UINT uMsg,
@@ -136,8 +136,8 @@ LRESULT ServerImpl::OnCommand(UINT uMsg,
                               LPARAM lParam,
                               BOOL& bHandled) {
   UINT uID = LOWORD(wParam);
-  if (uMsg == WM_COMMAND && uID >= ID_WEASELTRAY_SKIN_SAKABAN &&
-      uID <= ID_WEASELTRAY_SKIN_CONFIG) {
+  const auto skinSelection = SkinSelectionForCommand(uID);
+  if (uMsg == WM_COMMAND && skinSelection) {
     bool saved = false;
     {
       m_pendingSkinCommand = uID;
@@ -149,10 +149,7 @@ LRESULT ServerImpl::OnCommand(UINT uMsg,
       m_pendingSkinCommand = 0;
       KillTimer(0x534b);
       saved = m_pRequestHandler &&
-              m_pRequestHandler->SelectAnimatedSkin(
-                  uID == ID_WEASELTRAY_SKIN_CONFIG
-                      ? -1
-                      : static_cast<int>(uID - ID_WEASELTRAY_SKIN_SAKABAN));
+              m_pRequestHandler->SelectAnimatedSkin(*skinSelection);
     }
     if (saved)
       NotifySkinPreference();

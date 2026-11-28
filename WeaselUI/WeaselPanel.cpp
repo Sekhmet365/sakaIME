@@ -141,7 +141,7 @@ void WeaselPanel::_UpdateSkinAnimation() {
     return;
   const auto skin = m_style.EffectiveAnimatedSkin(m_candidateCount);
   const bool tipsy = skin == UIStyle::AnimatedSkin::TipsyCouple &&
-                     m_tipsyActive && m_pD2D && m_pD2D->tipsy.AnimationReady();
+                     m_pngActive && m_pD2D && m_pD2D->tipsy.AnimationReady();
   const bool animate = ::IsWindowVisible(m_hWnd) && !hide_candidates &&
                        (skin == UIStyle::AnimatedSkin::Sakaban || tipsy);
   if (!animate) {
@@ -301,7 +301,7 @@ void WeaselPanel::_CreateLayout() {
           std::make_unique<VerticalLayout>(m_style, m_ctx, m_status, m_pD2D);
     } else if (m_style.layout_type == UIStyle::LAYOUT_HORIZONTAL ||
                m_style.layout_type == UIStyle::LAYOUT_HORIZONTAL_FULLSCREEN) {
-      if (m_tipsyActive)
+      if (m_pngActive)
         layout =
             std::make_unique<PngSkinLayout>(m_style, m_ctx, m_status, m_pD2D);
       else
@@ -374,21 +374,22 @@ void WeaselPanel::Refresh() {
   if (hr != S_OK ||
       m_pD2D->deviceGeneration != DeviceResources::Get().Generation())
     m_pD2D->InitDirect2D();
-  m_tipsyActive = !hide_candidates &&
-                  m_style.EffectiveAnimatedSkin(m_candidateCount) ==
-                      UIStyle::AnimatedSkin::TipsyCouple &&
-                  m_pD2D->tipsy.Prepare(m_pD2D->dc.Get(), skinChanged);
+  const auto skin = m_style.EffectiveAnimatedSkin(m_candidateCount);
+  m_pngActive = !hide_candidates &&
+                (skin == UIStyle::AnimatedSkin::TipsyCouple ||
+                 skin == UIStyle::AnimatedSkin::SleepyCat) &&
+                m_pD2D->PreparePngSkin(skin, skinChanged);
   _CreateLayout();
   m_layout->DoLayout();
-  if (m_tipsyActive && !static_cast<PngSkinLayout*>(m_layout.get())->valid()) {
-    m_tipsyActive = false;
+  if (m_pngActive && !static_cast<PngSkinLayout*>(m_layout.get())->valid()) {
+    m_pngActive = false;
     _CreateLayout();
     m_layout->DoLayout();
   }
   _ResizeWindow();
   // ResizeBuffers may itself recreate the context.
-  if (m_tipsyActive && !m_pD2D->tipsy.Upload(m_pD2D->dc.Get())) {
-    m_tipsyActive = false;
+  if (m_pngActive && !_PngSkin().Upload(m_pD2D->dc.Get())) {
+    m_pngActive = false;
     _CreateLayout();
     m_layout->DoLayout();
     _ResizeWindow();
@@ -809,8 +810,9 @@ bool WeaselPanel::_DrawAnimatedSkin(const CRect& rc) {
     case UIStyle::AnimatedSkin::Sakaban:
       return _DrawSakaFish(rc);
     case UIStyle::AnimatedSkin::TipsyCouple:
-      if (m_tipsyActive && m_pD2D->tipsy.Ready(m_pD2D->dc.Get())) {
-        m_pD2D->tipsy.Draw(m_pD2D->dc.Get(), rc, m_pD2D->m_dpiScaleLayout);
+    case UIStyle::AnimatedSkin::SleepyCat:
+      if (m_pngActive && _PngSkin().Ready(m_pD2D->dc.Get())) {
+        _PngSkin().Draw(m_pD2D->dc.Get(), rc, m_pD2D->m_dpiScaleLayout);
         return true;
       }
       return false;
@@ -1028,7 +1030,7 @@ void WeaselPanel::DoPaint() {
     if (!m_pD2D->dc || !m_pD2D->swapChain)
       return;
   }
-  if (m_tipsyActive && !m_pD2D->tipsy.Ready(m_pD2D->dc.Get())) {
+  if (m_pngActive && !_PngSkin().Ready(m_pD2D->dc.Get())) {
     Refresh();
     return;
   }
@@ -1097,7 +1099,7 @@ void WeaselPanel::DoPaint() {
     DEBUG << "EndDraw failed: " << HRESULTToString(hrEnd);
     DeviceResources::Get().Reset();
     m_pD2D->InitDirect2D();
-    if (m_tipsyActive)
+    if (m_pngActive)
       Refresh();
     return;
   }
@@ -1108,13 +1110,13 @@ void WeaselPanel::DoPaint() {
     DEBUG << "Device lost during Present: " << HRESULTToString(hrPresent);
     DeviceResources::Get().Reset();
     m_pD2D->InitDirect2D();
-    if (m_tipsyActive)
+    if (m_pngActive)
       Refresh();
   } else if (FAILED(hrPresent)) {
     DEBUG << "Present failed: " << HRESULTToString(hrPresent);
     DeviceResources::Get().Reset();
     m_pD2D->InitDirect2D();
-    if (m_tipsyActive)
+    if (m_pngActive)
       Refresh();
   }
 }
@@ -1256,11 +1258,11 @@ bool WeaselPanel::_DrawCandidates() {
     bool hilited = (i == highlighted);
     int shadow_color = hilited ? m_style.hilited_candidate_shadow_color
                                : m_style.candidate_shadow_color;
-    if (COLORNOTTRANSPARENT(shadow_color) && !(m_tipsyActive && hilited))
+    if (COLORNOTTRANSPARENT(shadow_color) && !(m_pngActive && hilited))
       hilitefunc(i, 0, shadow_color, 0);
     drawn = true;
   }
-  if (m_hoverIndex >= 0 && m_hoverIndex < m_candidateCount && !m_tipsyActive) {
+  if (m_hoverIndex >= 0 && m_hoverIndex < m_candidateCount && !m_pngActive) {
     hilitefunc(m_hoverIndex,
                HALF_ALPHA_COLOR(m_style.hilited_candidate_back_color),
                HALF_ALPHA_COLOR(m_style.hilited_candidate_shadow_color),
@@ -1291,9 +1293,9 @@ bool WeaselPanel::_DrawCandidates() {
                              : m_style.candidate_back_color;
     int border_color = hilited ? m_style.hilited_candidate_border_color
                                : m_style.candidate_border_color;
-    if (m_tipsyActive && (hilited || i == m_hoverIndex)) {
-      m_pD2D->tipsy.DrawHighlight(m_pD2D->dc.Get(), _GetInflatedCandRect(i),
-                                  hilited ? 1.0f : 0.5f);
+    if (m_pngActive && (hilited || i == m_hoverIndex)) {
+      _PngSkin().DrawHighlight(m_pD2D->dc.Get(), _GetInflatedCandRect(i),
+                               hilited ? 1.0f : 0.5f);
     } else {
       hilitefunc(i, back_color, 0, border_color, m_style.border);
     }
@@ -1841,7 +1843,7 @@ LRESULT WeaselPanel::MsgHandler(HWND hwnd,
                 UIStyle::AnimatedSkin::Sakaban) {
           InvalidateRect(m_hWnd, nullptr, FALSE);
         } else if (::IsWindowVisible(m_hWnd) && !hide_candidates &&
-                   m_tipsyActive &&
+                   m_pngActive &&
                    m_style.EffectiveAnimatedSkin(m_candidateCount) ==
                        UIStyle::AnimatedSkin::TipsyCouple &&
                    m_pD2D && m_pD2D->tipsy.AnimationReady()) {

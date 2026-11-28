@@ -163,6 +163,21 @@ struct D2D {
   ComPtr<IDWriteFactory2> m_pWriteFactory;
   ComPtr<ID2D1SolidColorBrush> m_pBrush;
   PngSkin tipsy;
+  PngSkin sleepy{SleepyDescriptor()};
+  // Only preparation grows CPU caches; serialize it against the aggregate cap.
+  std::mutex pngPreparationMutex;
+  PngSkin& PngForSkin(UIStyle::AnimatedSkin skin) {
+    return skin == UIStyle::AnimatedSkin::SleepyCat ? sleepy : tipsy;
+  }
+  bool PreparePngSkin(UIStyle::AnimatedSkin skin, bool retryFailed) {
+    std::lock_guard<std::mutex> lock(pngPreparationMutex);
+    const size_t other = skin == UIStyle::AnimatedSkin::SleepyCat
+                             ? tipsy.PersistentBytes()
+                             : sleepy.PersistentBytes();
+    const size_t limit = PngSkinDescriptor::maximumDecodedBytes;
+    return other <= limit &&
+           PngForSkin(skin).Prepare(dc.Get(), retryFailed, limit - other);
+  }
   uint64_t deviceGeneration = 0;
   HICON cachedIcon = nullptr;
   ComPtr<ID2D1Bitmap1> cachedIconBitmap;

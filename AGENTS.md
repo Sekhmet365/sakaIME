@@ -10,10 +10,10 @@ SakaIME is a customized Windows Rime Weasel fork.
 - UIStyle::EffectiveAnimatedSkin is the shared policy for layout, rendering and animation.
 
 ## Current goal
-Support style/animated_skin: sakaban, tipsy_couple and default.
+Support style/animated_skin: sakaban, tipsy_couple, sleepy_cat and default.
 Missing global values select Sakaban; missing or invalid schema values preserve inheritance.
-Sakaban retains its existing drawings and interactions. tipsy_couple uses the supplied
-PNG package when preparation succeeds; otherwise it uses ordinary Weasel.
+Sakaban retains its existing drawings and interactions. tipsy_couple and sleepy_cat use their
+PNG packages when preparation succeeds; otherwise they use ordinary Weasel.
 Tipsy Couple supports registered eye animation; other character animation and
 manifest-driven skin definitions remain future work.
 Animated skins currently apply only to non-fullscreen horizontal candidate layouts.
@@ -32,10 +32,10 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
 - Leave .vscode/settings.json untouched.
 
 ## Interactive skin preference
-- The tray Switch Skin menu selects Sakaban, Tipsy Couple, Classic Weasel,
+- The tray Switch Skin menu selects Sakaban, Tipsy Couple, Sleepy Cat, Classic Weasel,
   or Use Configuration Default.
 - HKCU\Software\Rime\SakaIME, AnimatedSkin (REG_SZ), stores sakaban,
-  tipsy_couple or default. Removing the value restores YAML resolution.
+  tipsy_couple, sleepy_cat or default. Removing the value restores YAML resolution.
 - Precedence: valid user preference, schema YAML, global YAML, Sakaban.
   User YAML files are never written by this feature.
 - RimeWithWeaselHandler resolves each session independently. Existing sessions
@@ -70,21 +70,22 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
 - Menu construction failures are logged; unrelated menu entries remain available.
 
 ## Static PNG skin contract
-- WeaselUI/PngSkin.h owns the typed TipsySkinDescriptor. All source dimensions,
+- WeaselUI/PngSkin.h owns the shared typed PngSkinDescriptor; TipsyDescriptor supplies Tipsy geometry. All source dimensions,
   filenames, 280-DIP character width, source paw anchor y=640, 1-DIP overlap,
-  source panel edge y=51, padding, highlight cap and cache/layout limits live there.
+  source panel edge y=51, padding and highlight cap live in TipsyDescriptor in PngSkin.cpp;
+  shared cache/layout fields are declared in PngSkin.h.
   Compact defaults use panel scale floor 0.14, symmetric source inset 70 and
   4-DIP content padding. Layout enforces the canvas height floor and grows for
   text, preedit and wrapped rows; configured larger margins/minima still apply.
-- Panel slices use full 352-pixel canvases and one uniform vertical/cap scale.
+- Tipsy panel slices use full 352-pixel canvases; Sleepy uses 164-pixel canvases with descriptor source trims. Both use one uniform vertical/cap scale.
   Only the center stretches horizontally. Shared rounded destination seams prevent
   raster gaps. Character width is independent of panel width and uses uniform scaling.
 - PngSkinLayout reuses HorizontalLayout measurement/wrapping, conservatively reserves
   cap/padding space, then translates all candidate, text, paging, status and preedit
   span rectangles by the same character reservation. Pathological layouts fall back.
   Decorative minimum width can exceed a configured max_width; text is never squeezed.
-- PngSkin discovers a complete five-file package in RimeUserDir/skins/tipsy_couple
-  before installation-root/skins/tipsy_couple. Installation-root lookup checks both
+- PngSkin discovers a complete five-file package in RimeUserDir/skins/<descriptor package>
+  before installation-root/skins/<descriptor package>. Installation-root lookup checks both
   registry views and falls back to our module directory, never the TSF host executable.
   A complete but corrupt user package falls back to ordinary rendering, not mixed assets.
 - WIC decoding converts to 32bpp premultiplied BGRA and commits CPU pixels atomically.
@@ -133,3 +134,49 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
   decoded formats; TestTipsyEyeTiles.ps1 checks all nine eye combinations, stationary
   pixels, alpha and memory budget. TestTipsyEyeAnimation.cpp exercises seeded timing
   traces and lifecycle through TestTipsyEyeAnimation.ps1 in Windows CI.
+
+## Sleepy Cat infrastructure increment
+- Work on feature/sleepy-cat-skin in the independent weasel-sleepy-cat worktree,
+  based on ae90d27. Do not alter the original checkout or its untracked files.
+- SleepyCat is appended as enum value 3; existing values and UIStyle archive fields
+  and ordering are unchanged. The tagged skin query now accepts values 1 through 4.
+  Rebuild/deploy matching server and client binaries; older clients reject Sleepy
+  replies and retain their last confirmed selection.
+- sleepy_cat resolves through the existing registry/schema/global precedence.
+  Menu commands use SkinSelectionForCommand, not command-ID arithmetic. Existing
+  selection numbers remain Sakaban=0, Tipsy=1, Classic=2; Sleepy=3, configuration=-1.
+- Sleepy Cat now uses SleepyDescriptor for static PNG rendering; missing or invalid
+  required assets fall back to ordinary Weasel. Animation remains inactive.
+- Its five immutable static originals are packaged explicitly. The production
+  SHA256SUMS.static.txt lists exactly those five originals and is also installed.
+  The original full SHA256SUMS.txt, stretch and Zzz PNGs remain untracked;
+  original PNG bytes and the original full manifest are never modified.
+  TestSleepySkinAssets.ps1 -Decode verifies the five production artwork hashes,
+  RGBA8 dimensions and decoded PBGRA pixels in Windows CI.
+  TestPngSkinGeometry.py checks 2520 descriptor arithmetic scenarios at 100-300% DPI;
+  actual DirectWrite text measurement and native hit testing still require UI QA.
+- Sleepy geometry: 720x240 canvas at 220 DIP wide, resting anchor y=211,
+  1-DIP overlap, panel top edge y=5 on 164-pixel-high slices; scale floor 0.28,
+  source vertical inset 44, content padding 4 DIP, outer padding 8 DIP,
+  minimum center 64 DIP and highlight cap 32 source pixels.
+- The left slice excludes four right-gutter columns and five stray top rows at
+  draw time. Source files are never altered; vertical scale stays uniform.
+  Independently illustrated floral joins and stretched motifs still need live QA.
+- Idle visible bounds are (61,21)-(690,211). Stretch frames share 720x240 canvases
+  and lower y=211 but their left bounds shift to 253,245,162; do not activate them
+  without registration/playback review. Each decoded frame costs 691200 bytes.
+- PngSkin owns an immutable descriptor copy. Package discovery, decoding, drawing,
+  highlights and PngSkinLayout use that descriptor. Tipsy-only eye preparation is
+  explicitly gated; approved eye tiles, geometry and timing remain unchanged.
+- Each D2D owner retains two descriptor-bound PNG caches. Preparation is serialized
+  and passes only the remaining 32-MiB aggregate budget after the other cache's
+  persistent pixels. Static pixels, eye tiles and working character pixels count.
+  Sleepy static CPU/GPU pixels are 1647056 bytes each; combined persistent CPU with
+  Tipsy eyes is 17994836 bytes. Both GPU caches clear on device/context recreation;
+  CPU pixels survive and reupload without decoding or file access during drawing.
+- Future Sleepy behavior: sleeping with subtle anchor-based breathing, 1000-ms
+  continuous hover, approximately 2.5-second stretch, 10-second cooldown after
+  completion, and departure/re-entry before retriggering. No capture, input injection
+  or candidate interference. Zzz and additional interactions remain deferred.
+- The supplied README labels this package prototype artwork; registration and live
+  rendering require review before animation. Never generate placeholder artwork.

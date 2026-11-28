@@ -2,6 +2,7 @@
 #include <Windows.h>
 #include <WeaselIPCData.h>
 #include <optional>
+#include <resource.h>
 
 namespace weasel {
 inline constexpr wchar_t kSkinPreferenceKey[] = L"Software\\Rime\\SakaIME";
@@ -19,12 +20,31 @@ inline std::optional<UIStyle::AnimatedSkin> ReadSkinPreference() {
     return UIStyle::AnimatedSkin::Sakaban;
   if (wcscmp(value, L"tipsy_couple") == 0)
     return UIStyle::AnimatedSkin::TipsyCouple;
+  if (wcscmp(value, L"sleepy_cat") == 0)
+    return UIStyle::AnimatedSkin::SleepyCat;
   if (wcscmp(value, L"default") == 0)
     return UIStyle::AnimatedSkin::Default;
   return {};
 }
+// Selection numbers are independent of enum values and menu command IDs.
+inline std::optional<int> SkinSelectionForCommand(UINT command) {
+  switch (command) {
+    case ID_WEASELTRAY_SKIN_SAKABAN:
+      return 0;
+    case ID_WEASELTRAY_SKIN_TIPSY:
+      return 1;
+    case ID_WEASELTRAY_SKIN_CLASSIC:
+      return 2;
+    case ID_WEASELTRAY_SKIN_SLEEPY_CAT:
+      return 3;
+    case ID_WEASELTRAY_SKIN_CONFIG:
+      return -1;
+    default:
+      return {};
+  }
+}
 inline LSTATUS WriteSkinPreference(int selection) {
-  if (selection < -1 || selection > 2)
+  if (selection < -1 || selection > 3)
     return ERROR_INVALID_PARAMETER;
   if (selection == -1) {
     const auto result = RegDeleteKeyValueW(HKEY_CURRENT_USER,
@@ -33,10 +53,9 @@ inline LSTATUS WriteSkinPreference(int selection) {
                ? ERROR_SUCCESS
                : result;
   }
-  if (selection > 2)
-    return ERROR_INVALID_PARAMETER;
   const wchar_t* value = selection == 0   ? L"sakaban"
                          : selection == 1 ? L"tipsy_couple"
+                         : selection == 3 ? L"sleepy_cat"
                                           : L"default";
   HKEY key = nullptr;
   LSTATUS result =

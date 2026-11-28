@@ -27,6 +27,8 @@ inline bool AddSkinSubmenu(HMENU parent) {
                      L"Sakaban") ||
       !::AppendMenuW(skins.get(), MF_STRING, ID_WEASELTRAY_SKIN_TIPSY,
                      L"Tipsy Couple") ||
+      !::AppendMenuW(skins.get(), MF_STRING, ID_WEASELTRAY_SKIN_SLEEPY_CAT,
+                     L"Sleepy Cat") ||
       !::AppendMenuW(skins.get(), MF_STRING, ID_WEASELTRAY_SKIN_CLASSIC,
                      L"Classic Weasel") ||
       !::AppendMenuW(skins.get(), MF_SEPARATOR, 0, nullptr) ||
@@ -39,6 +41,8 @@ inline bool AddSkinSubmenu(HMENU parent) {
                             ? ID_WEASELTRAY_SKIN_SAKABAN
                         : *preference == UIStyle::AnimatedSkin::TipsyCouple
                             ? ID_WEASELTRAY_SKIN_TIPSY
+                        : *preference == UIStyle::AnimatedSkin::SleepyCat
+                            ? ID_WEASELTRAY_SKIN_SLEEPY_CAT
                             : ID_WEASELTRAY_SKIN_CLASSIC;
   if (::CheckMenuItem(skins.get(), selected, MF_BYCOMMAND | MF_CHECKED) ==
       static_cast<DWORD>(-1))

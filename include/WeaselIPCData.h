@@ -203,7 +203,7 @@ struct UIStyle {
     FORCE_DWORD = 0xffffffff
   };
 
-  enum class AnimatedSkin { Default = 0, Sakaban, TipsyCouple };
+  enum class AnimatedSkin { Default = 0, Sakaban, TipsyCouple, SleepyCat };
 
   enum PreeditType { COMPOSITION, PREVIEW, PREVIEW_ALL };
   enum HoverType { NONE, SEMI_HILITE, HILITE };
@@ -374,7 +374,8 @@ struct UIStyle {
   // Unsupported layouts and skins without a renderer use ordinary Weasel.
   AnimatedSkin EffectiveAnimatedSkin(size_t candidate_count) const {
     return (animated_skin == AnimatedSkin::Sakaban ||
-            animated_skin == AnimatedSkin::TipsyCouple) &&
+            animated_skin == AnimatedSkin::TipsyCouple ||
+            animated_skin == AnimatedSkin::SleepyCat) &&
                    layout_type == LAYOUT_HORIZONTAL && candidate_count > 0
                ? animated_skin
                : AnimatedSkin::Default;

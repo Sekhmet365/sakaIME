@@ -545,7 +545,7 @@ DWORD RimeWithWeaselHandler::GetAnimatedSkin(DWORD ipc_id) {
 }
 
 bool RimeWithWeaselHandler::SelectAnimatedSkin(int selection) {
-  if (selection < -1 || selection > 2 ||
+  if (selection < -1 || selection > 3 ||
       WriteSkinPreference(selection) != ERROR_SUCCESS)
     return false;
   for (auto& pair : m_session_status_map) {
@@ -1192,10 +1192,11 @@ void LoadWeaselUIStyle(RimeConfig* config,
     str = std::regex_replace(str, std::wregex(L"\\s*(,|:|^|$)\\s*"), L"$1");
   };
   const std::function<void(int&)> _abs = [](int& value) { value = abs(value); };
-  static constexpr Array<UIStyle::AnimatedSkin, 3> skinOptions = {
+  static constexpr Array<UIStyle::AnimatedSkin, 4> skinOptions = {
       {{"default", UIStyle::AnimatedSkin::Default},
        {"sakaban", UIStyle::AnimatedSkin::Sakaban},
-       {"tipsy_couple", UIStyle::AnimatedSkin::TipsyCouple}}};
+       {"tipsy_couple", UIStyle::AnimatedSkin::TipsyCouple},
+       {"sleepy_cat", UIStyle::AnimatedSkin::SleepyCat}}};
   if (initialize)
     style.animated_skin = UIStyle::AnimatedSkin::Sakaban;
   _RimeParseStringOptWithFallback(config, "style/animated_skin",

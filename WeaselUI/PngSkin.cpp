@@ -16,8 +16,55 @@ using namespace weasel;
 using Microsoft::WRL::ComPtr;
 namespace fs = std::filesystem;
 
-const TipsySkinDescriptor& weasel::TipsyDescriptor() {
-  static const TipsySkinDescriptor descriptor;
+const PngSkinDescriptor& weasel::TipsyDescriptor() {
+  static const PngSkinDescriptor descriptor{
+      L"tipsy_couple",
+      true,
+      {{{L"characters/couple_idle.png", 2172, 724},
+        {L"panel/panel_left.png", 340, 352},
+        {L"panel/panel_center.png", 1260, 352},
+        {L"panel/panel_right.png", 292, 352},
+        {L"panel/candidate_highlight.png", 365, 155}}},
+      280,
+      640,
+      1,
+      51,
+      0.14f,
+      70,
+      4,
+      8,
+      64,
+      78,
+      1,
+      24,
+      16384};
+  return descriptor;
+}
+
+const PngSkinDescriptor& weasel::SleepyDescriptor() {
+  static const PngSkinDescriptor descriptor{
+      L"sleepy_cat",
+      false,
+      {{{L"characters/cat_idle.png", 720, 240},
+        {L"panel/panel_left.png", 171, 164},
+        {L"panel/panel_center.png", 897, 164},
+        {L"panel/panel_right.png", 160, 164},
+        {L"panel/candidate_highlight.png", 303, 124}}},
+      220,  // Character canvas width in DIPs; never stretched with the panel.
+      211,  // Lower resting silhouette in the immutable idle canvas.
+      1,    // Resting overlap with the panel's top gold border.
+      5,    // Source top border of the center slice.
+      0.28f,
+      44,
+      4,
+      8,
+      64,
+      32,
+      1,
+      24,
+      16384,
+      4,   // Left source ends at x=167, before its transparent right gutter.
+      5};  // Exclude stray top-row artwork outside the actual left cap.
   return descriptor;
 }
 
@@ -58,12 +105,11 @@ fs::path BundledRoot() {
   return length && length < 32768 ? fs::path(file).parent_path() : fs::path();
 }
 
-fs::path PackageRoot() {
-  const auto& descriptor = TipsyDescriptor();
+fs::path PackageRoot(const PngSkinDescriptor& descriptor) {
   for (const auto& base : {UserRoot(), BundledRoot()}) {
     if (base.empty())
       continue;
-    fs::path package = base / L"skins" / L"tipsy_couple";
+    fs::path package = base / L"skins" / descriptor.packageDirectory;
     bool complete = true;
     for (const auto& asset : descriptor.assets) {
       std::error_code error;
@@ -140,8 +186,8 @@ void DrawBitmap(ID2D1DeviceContext* context,
 }  // namespace
 
 bool PngSkin::Load() {
-  const auto& d = TipsyDescriptor();
-  const fs::path package = PackageRoot();
+  const auto& d = descriptor_;
+  const fs::path package = PackageRoot(d);
   if (package.empty())
     return false;
   ComPtr<IWICImagingFactory> factory;
@@ -152,7 +198,7 @@ bool PngSkin::Load() {
   size_t total = 0;
   for (size_t i = 0; i < pixels.size(); ++i) {
     if (!Decode(factory.Get(), package / d.assets[i].path, d.assets[i],
-                d.maximumDecodedBytes - total, pixels[i]))
+                pixelBudget_ - total, pixels[i]))
       return false;
     total += pixels[i].size();
   }
@@ -163,7 +209,7 @@ bool PngSkin::Load() {
 }
 
 bool PngSkin::LoadAnimation() {
-  const auto& d = TipsyDescriptor();
+  const auto& d = descriptor_;
   const auto& specs = EyeTiles();
   const auto& character = d.assets[d.Characters];
   std::ifstream metadata(fs::path(package_) / L"animations" / L"eyes" /
@@ -191,7 +237,7 @@ bool PngSkin::LoadAnimation() {
       pixels_[d.Characters].size();  // Reusable working character buffer.
   for (const auto& pixels : pixels_)
     total += pixels.size();
-  if (total > d.maximumDecodedBytes)
+  if (total > pixelBudget_)
     return false;
   ComPtr<IWICImagingFactory> factory;
   if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
@@ -203,7 +249,7 @@ bool PngSkin::LoadAnimation() {
     if (spec.x + spec.asset.width > character.width ||
         spec.y + spec.asset.height > character.height ||
         !Decode(factory.Get(), fs::path(package_) / spec.asset.path, spec.asset,
-                d.maximumDecodedBytes - total, tiles[i]))
+                pixelBudget_ - total, tiles[i]))
       return false;
     total += tiles[i].size();
     // Reject altered alpha and any change to stationary pixels in the tile.
@@ -231,15 +277,14 @@ const std::vector<BYTE>& PngSkin::CharacterPixels() const {
   return animationReady_ &&
                  (fox_ != EyeState::Closed || dog_ != EyeState::Closed)
              ? working_
-             : pixels_[TipsySkinDescriptor::Characters];
+             : pixels_[PngSkinDescriptor::Characters];
 }
 
 bool PngSkin::SyncCharacter() {
   if (!characterDirty_ || !Ready(context_))
     return true;
-  const auto& character =
-      TipsyDescriptor().assets[TipsySkinDescriptor::Characters];
-  if (FAILED(bitmaps_[TipsySkinDescriptor::Characters]->CopyFromMemory(
+  const auto& character = descriptor_.assets[PngSkinDescriptor::Characters];
+  if (FAILED(bitmaps_[PngSkinDescriptor::Characters]->CopyFromMemory(
           nullptr, CharacterPixels().data(), character.width * 4)))
     return false;
   characterDirty_ = false;
@@ -252,9 +297,8 @@ bool PngSkin::SetEyes(EyeState fox, EyeState dog) {
     return false;
   fox_ = fox;
   dog_ = dog;
-  const auto& character =
-      TipsyDescriptor().assets[TipsySkinDescriptor::Characters];
-  std::memcpy(working_.data(), pixels_[TipsySkinDescriptor::Characters].data(),
+  const auto& character = descriptor_.assets[PngSkinDescriptor::Characters];
+  std::memcpy(working_.data(), pixels_[PngSkinDescriptor::Characters].data(),
               working_.size());
   const EyeState states[] = {fox, dog};
   for (size_t animal = 0; animal < 2; ++animal) {
@@ -275,23 +319,38 @@ bool PngSkin::SetEyes(EyeState fox, EyeState dog) {
   return true;
 }
 
-bool PngSkin::Prepare(ID2D1DeviceContext* context, bool retryFailed) {
+size_t PngSkin::PersistentBytes() const {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
+  size_t bytes = working_.size();
+  for (const auto& pixels : pixels_)
+    bytes += pixels.size();
+  for (const auto& tile : tiles_)
+    bytes += tile.size();
+  return bytes;
+}
+
+bool PngSkin::Prepare(ID2D1DeviceContext* context,
+                      bool retryFailed,
+                      size_t pixelBudget) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  pixelBudget_ =
+      (std::min)(pixelBudget, PngSkinDescriptor::maximumDecodedBytes);
+  if (PersistentBytes() > pixelBudget_)
+    return false;
   if (retryFailed && !decoded_)
     attempted_ = false;
   if (!attempted_) {
     attempted_ = true;
     try {
       if (!Load())
-        LOG(ERROR) << "Tipsy Couple assets unavailable; using ordinary Weasel";
+        LOG(ERROR) << "PNG skin assets unavailable; using ordinary Weasel";
     } catch (const std::exception& exception) {
-      LOG(ERROR) << "Tipsy Couple asset preparation failed: "
-                 << exception.what();
+      LOG(ERROR) << "PNG skin asset preparation failed: " << exception.what();
     }
   }
   if (retryFailed && !animationReady_)
     animationAttempted_ = false;
-  if (decoded_ && !animationAttempted_) {
+  if (descriptor_.tipsyEyes && decoded_ && !animationAttempted_) {
     animationAttempted_ = true;
     try {
       if (!LoadAnimation())
@@ -324,7 +383,7 @@ bool PngSkin::Upload(ID2D1DeviceContext* context) {
   if (!context || !decoded_)
     return false;
   decltype(bitmaps_) bitmaps;
-  const auto& descriptor = TipsyDescriptor();
+  const auto& descriptor = descriptor_;
   const auto properties =
       D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
                               D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -333,7 +392,7 @@ bool PngSkin::Upload(ID2D1DeviceContext* context) {
   for (size_t i = 0; i < bitmaps.size(); ++i) {
     const auto& spec = descriptor.assets[i];
     if (FAILED(context->CreateBitmap(D2D1::SizeU(spec.width, spec.height),
-                                     i == TipsySkinDescriptor::Characters
+                                     i == PngSkinDescriptor::Characters
                                          ? CharacterPixels().data()
                                          : pixels_[i].data(),
                                      spec.width * 4, &properties, &bitmaps[i])))
@@ -351,11 +410,11 @@ void PngSkin::Draw(ID2D1DeviceContext* context,
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (!Ready(context))
     return;
-  const auto& d = TipsyDescriptor();
+  const auto& d = descriptor_;
   const float scale =
       static_cast<float>(panel.bottom - panel.top) / d.assets[d.Left].height;
-  const float seamLeft =
-      std::round(panel.left + d.assets[d.Left].width * scale);
+  const float seamLeft = std::round(
+      panel.left + (d.assets[d.Left].width - d.leftSliceTrimRight) * scale);
   const float seamRight =
       std::round(panel.right - d.assets[d.Right].width * scale);
   const float x[] = {static_cast<float>(panel.left), seamLeft, seamRight,
@@ -363,10 +422,14 @@ void PngSkin::Draw(ID2D1DeviceContext* context,
   for (int slice = 0; slice < 3; ++slice) {
     const int asset = d.Left + slice;
     const auto& spec = d.assets[asset];
+    const UINT trimTop = asset == d.Left ? d.leftSliceTrimTop : 0;
     DrawBitmap(context, bitmaps_[asset].Get(),
-               D2D1::RectF(x[slice], static_cast<float>(panel.top),
-                           x[slice + 1], static_cast<float>(panel.bottom)),
-               D2D1::RectF(0, 0, static_cast<float>(spec.width),
+               D2D1::RectF(x[slice], panel.top + trimTop * scale, x[slice + 1],
+                           static_cast<float>(panel.bottom)),
+               D2D1::RectF(0, static_cast<float>(trimTop),
+                           static_cast<float>(
+                               spec.width -
+                               (asset == d.Left ? d.leftSliceTrimRight : 0)),
                            static_cast<float>(spec.height)));
   }
   const auto& spec = d.assets[d.Characters];
@@ -388,7 +451,7 @@ void PngSkin::DrawHighlight(ID2D1DeviceContext* context,
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (!Ready(context) || rect.right <= rect.left || rect.bottom <= rect.top)
     return;
-  const auto& d = TipsyDescriptor();
+  const auto& d = descriptor_;
   const auto& spec = d.assets[d.Highlight];
   const float scale =
       (std::min)(static_cast<float>(rect.bottom - rect.top) / spec.height,

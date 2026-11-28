@@ -18,30 +18,32 @@ struct PngAssetSpec {
 };
 
 // All source coordinates are pixels; logical dimensions are 96-DPI DIPs.
-struct TipsySkinDescriptor {
+struct PngSkinDescriptor {
   enum Asset { Characters, Left, Center, Right, Highlight, Count };
-  std::array<PngAssetSpec, Count> assets{
-      {{L"characters/couple_idle.png", 2172, 724},
-       {L"panel/panel_left.png", 340, 352},
-       {L"panel/panel_center.png", 1260, 352},
-       {L"panel/panel_right.png", 292, 352},
-       {L"panel/candidate_highlight.png", 365, 155}}};
-  float characterWidth = 280;
-  float pawAnchorY = 640;
-  float pawOverlap = 1;
-  float panelTopEdgeY = 51;
-  float minimumPanelScale = 0.14f;
-  float contentInsetY = 70;
-  float contentPadding = 4;
-  float outerPadding = 8;
-  float minimumCenterWidth = 64;
-  float highlightCap = 78;
-  float highlightMinimumCenter = 1;
-  int layoutPassLimit = 24;
-  int maximumWindowExtent = 16384;
-  size_t maximumDecodedBytes = 32 * 1024 * 1024;
+  const wchar_t* packageDirectory;
+  bool tipsyEyes;
+  std::array<PngAssetSpec, Count> assets;
+  float characterWidth;
+  float pawAnchorY;
+  float pawOverlap;
+  float panelTopEdgeY;
+  float minimumPanelScale;
+  float contentInsetY;
+  float contentPadding;
+  float outerPadding;
+  float minimumCenterWidth;
+  float highlightCap;
+  float highlightMinimumCenter;
+  int layoutPassLimit;
+  int maximumWindowExtent;
+  // Remove a transparent source gutter without changing original PNG bytes.
+  UINT leftSliceTrimRight = 0;
+  UINT leftSliceTrimTop = 0;
+  // Aggregate persistent pixel cap shared by both caches in each D2D.
+  static constexpr size_t maximumDecodedBytes = 32 * 1024 * 1024;
 };
-const TipsySkinDescriptor& TipsyDescriptor();
+const PngSkinDescriptor& TipsyDescriptor();
+const PngSkinDescriptor& SleepyDescriptor();
 
 struct EyeTileSpec {
   PngAssetSpec asset;
@@ -68,8 +70,14 @@ inline const std::array<EyeTileSpec, 4>& EyeTiles() {
 
 class PngSkin {
  public:
+  explicit PngSkin(const PngSkinDescriptor& descriptor = TipsyDescriptor())
+      : descriptor_(descriptor) {}
+  const PngSkinDescriptor& Descriptor() const { return descriptor_; }
   // Preparation is called from Refresh, never from ordinary painting.
-  bool Prepare(ID2D1DeviceContext* context, bool retryFailed);
+  bool Prepare(ID2D1DeviceContext* context,
+               bool retryFailed,
+               size_t pixelBudget = PngSkinDescriptor::maximumDecodedBytes);
+  size_t PersistentBytes() const;
   bool Upload(ID2D1DeviceContext* context);
   bool Ready(ID2D1DeviceContext* context) const;
   void ClearGpu();
@@ -85,6 +93,8 @@ class PngSkin {
                      float opacity);
 
  private:
+  const PngSkinDescriptor descriptor_;
+  size_t pixelBudget_ = PngSkinDescriptor::maximumDecodedBytes;
   mutable std::recursive_mutex mutex_;
   bool Load();
   bool LoadAnimation();
@@ -100,8 +110,8 @@ class PngSkin {
   bool attempted_ = false;
   bool decoded_ = false;
   ID2D1DeviceContext* context_ = nullptr;
-  std::array<std::vector<BYTE>, TipsySkinDescriptor::Count> pixels_;
-  std::array<Microsoft::WRL::ComPtr<ID2D1Bitmap1>, TipsySkinDescriptor::Count>
+  std::array<std::vector<BYTE>, PngSkinDescriptor::Count> pixels_;
+  std::array<Microsoft::WRL::ComPtr<ID2D1Bitmap1>, PngSkinDescriptor::Count>
       bitmaps_;
 };
 }  // namespace weasel

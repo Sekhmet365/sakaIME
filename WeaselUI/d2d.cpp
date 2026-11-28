@@ -115,6 +115,7 @@ void D2D::ClearDeviceDependentCaches() {
 
 void D2D::ReleaseWindowResources() {
   tipsy.ClearGpu();
+  sleepy.ClearGpu();
   // detach DC target first
   if (dc)
     dc->SetTarget(nullptr);
@@ -156,6 +157,7 @@ D2D::~D2D() {
 
 void D2D::InitDirect2D() {
   tipsy.ClearGpu();
+  sleepy.ClearGpu();
   // clear device-dependent caches before reinitializing
   ClearDeviceDependentCaches();
   cachedIcon = nullptr;

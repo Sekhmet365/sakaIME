@@ -7,7 +7,7 @@ using namespace weasel;
 
 void PngSkinLayout::DoLayout() {
   valid_ = false;
-  const auto& d = TipsyDescriptor();
+  const auto& d = _pD2D->PngForSkin(_style.animated_skin).Descriptor();
   const float dpi = _pD2D->m_dpiScaleLayout;
   const int originalX = real_margin_x;
   const int originalY = real_margin_y;

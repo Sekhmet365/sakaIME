@@ -152,7 +152,7 @@ DWORD ClientImpl::GetAnimatedSkin() {
       !SendMessageTimeoutW(server, WEASEL_IPC_GET_ANIMATED_SKIN, 0, session_id,
                            SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &result))
     return 0;
-  return result >= 0x534b0001 && result <= 0x534b0003
+  return result >= 0x534b0001 && result <= 0x534b0004
              ? static_cast<DWORD>(result - 0x534b0000)
              : 0;
 }

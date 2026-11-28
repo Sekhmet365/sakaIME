@@ -63,6 +63,7 @@ class WeaselPanel {
 
   void _UpdateOffsetY(CRect& arc, CRect& prc);
   bool _DrawAnimatedSkin(const CRect& rc);
+  PngSkin& _PngSkin() { return m_pD2D->PngForSkin(m_style.animated_skin); }
   void _StopSkinAnimation();
   void _UpdateSkinAnimation();
   bool _DrawSakaFish(const CRect& rc);
@@ -94,7 +95,7 @@ class WeaselPanel {
   UIStyle& m_ostyle;
 
   TipsyEyeAnimation m_tipsyEyes;
-  bool m_tipsyActive = false;
+  bool m_pngActive = false;
   int m_candidateCount;
   int m_lastCandidateCount = 0;
   int m_hoverIndex = -1;
