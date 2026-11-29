@@ -30,6 +30,13 @@ struct SleepyCatPose {
   float breathing = 1;
 };
 
+struct SleepyCatTiming {
+  static constexpr float breathingAmplitude = 0.035f;
+  static constexpr uint64_t enter = 800, hold = 2000, returning = 800,
+                            settle = 400;
+  static constexpr uint64_t duration = enter + hold + returning + settle;
+};
+
 // UI-thread state only. All times are monotonic milliseconds; no tick replay.
 class SleepyCatAnimation {
  public:
@@ -55,10 +62,10 @@ class SleepyCatAnimation {
       dwelling_ = false;
     }
     if (stretching_) {
-      if (now - stretchStart_ >= 2500) {
+      if (now - stretchStart_ >= SleepyCatTiming::duration) {
         stretching_ = false;
-        cooldownUntil_ = stretchStart_ + 2500 + 10000;
-        idleStart_ = stretchStart_ + 2500;
+        cooldownUntil_ = stretchStart_ + SleepyCatTiming::duration + 10000;
+        idleStart_ = stretchStart_ + SleepyCatTiming::duration;
         dwelling_ = false;
       }
       return;
@@ -87,7 +94,9 @@ class SleepyCatAnimation {
       const double phase =
           static_cast<double>((now - idleStart_) % 4000) / 4000;
       const double wave = std::sin(3.14159265358979323846 * phase);
-      pose.breathing = 1 + static_cast<float>(0.012 * wave * wave);
+      pose.breathing =
+          1 +
+          static_cast<float>(SleepyCatTiming::breathingAmplitude * wave * wave);
       return pose;
     }
     const uint64_t elapsed = now - stretchStart_;
@@ -101,10 +110,18 @@ class SleepyCatAnimation {
       uint64_t start, end;
       uint8_t from, to;
     };
-    static constexpr Transition transitions[] = {{0, 220, 0, 1},
-                                                 {650, 850, 1, 2},
-                                                 {1250, 1480, 2, 3},
-                                                 {2050, 2500, 3, 0}};
+    // Reach full stretch at 800 ms; hold it until 2800 ms. Short blends
+    // bracket the return, leaving 3600-4000 ms in exact idle before breathing.
+    static constexpr Transition transitions[] = {
+        {0, 220, 0, 1},
+        {SleepyCatTiming::enter - 200, SleepyCatTiming::enter, 1, 2},
+        {SleepyCatTiming::enter + SleepyCatTiming::hold,
+         SleepyCatTiming::enter + SleepyCatTiming::hold + 200, 2, 3},
+        {SleepyCatTiming::enter + SleepyCatTiming::hold +
+             SleepyCatTiming::returning - 200,
+         SleepyCatTiming::enter + SleepyCatTiming::hold +
+             SleepyCatTiming::returning,
+         3, 0}};
     uint8_t current = 0;
     for (const auto& transition : transitions) {
       if (elapsed < transition.start)

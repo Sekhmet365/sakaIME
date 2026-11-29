@@ -55,9 +55,9 @@ void PngSkinLayout::DoLayout() {
       const float characterScale =
           d.characterWidth * dpi / d.assets[d.Characters].width;
       const int reserve = (std::max)(
-          0, static_cast<int>(std::ceil(d.pawAnchorY * characterScale -
-                                        d.panelTopEdgeY * nextScale -
-                                        d.pawOverlap * dpi)));
+          0, static_cast<int>(std::ceil(
+                 d.pawAnchorY * characterScale * d.maximumCharacterScaleY -
+                 d.panelTopEdgeY * nextScale - d.pawOverlap * dpi)));
       // Translate all geometry together, including precomputed preedit spans.
       CRect* rects[] = {
           &_preeditRect,       &_auxiliaryRect,    &_highlightRect,
@@ -76,7 +76,8 @@ void PngSkinLayout::DoLayout() {
       _contentSize.cy += reserve;
       const float characterBottom =
           _contentRect.top + d.panelTopEdgeY * nextScale +
-          (d.assets[d.Characters].height - d.pawAnchorY) * characterScale +
+          (d.assets[d.Characters].height - d.pawAnchorY) * characterScale *
+              d.maximumCharacterScaleY +
           d.pawOverlap * dpi;
       _contentSize.cy = (std::max)(
           _contentSize.cy, static_cast<LONG>(std::ceil(characterBottom)));

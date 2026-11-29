@@ -23,26 +23,66 @@ int main() {
   assert(a.Stretching());
   a.Tick(2201, false);
   assert(a.Stretching());
-  a.Tick(4500, true);
+  a.Tick(6000, true);
   assert(a.Stretching());
-  a.Tick(4501, true);
+  a.Tick(6001, true);
   assert(!a.Stretching());
-  pose = a.Pose(4501);
+  pose = a.Pose(6001);
   assert(pose.from == 0 && pose.to == 0 && pose.breathing == 1);
-  a.Tick(14500, true);
+  a.Tick(16000, true);
   assert(!a.Stretching());
-  a.Tick(14501, true);
+  a.Tick(16001, true);
   assert(!a.Stretching());
-  a.Tick(15500, true);
+  a.Tick(17000, true);
   assert(!a.Stretching());
-  a.Tick(15501, true);
+  a.Tick(17001, true);
   assert(a.Stretching());  // Exit was observed during stretch.
+
+  static_assert(
+      SleepyCatTiming::enter == 800 && SleepyCatTiming::hold == 2000 &&
+      SleepyCatTiming::returning == 800 && SleepyCatTiming::settle == 400);
+  static_assert(SleepyCatTiming::duration == 4000);
+  SleepyCatAnimation phases;
+  phases.Start(0);
+  phases.Tick(0, true);
+  phases.Tick(1000, true);
+  // Sample every millisecond of full stretch and settling: no lingering blends.
+  for (uint64_t elapsed = 800; elapsed < 2800; ++elapsed) {
+    const auto hold = phases.Pose(1000 + elapsed);
+    assert(hold.from == 2 && hold.to == 2 && hold.mix == 0 &&
+           hold.breathing == 1);
+  }
+  pose = phases.Pose(1700);
+  assert(pose.from == 1 && pose.to == 2 && pose.mix == 128);
+  pose = phases.Pose(3900);
+  assert(pose.from == 2 && pose.to == 3 && pose.mix == 128);
+  pose = phases.Pose(4500);
+  assert(pose.from == 3 && pose.to == 0 && pose.mix == 128);
+  for (uint64_t elapsed = 3600; elapsed < 4000; ++elapsed) {
+    const auto settle = phases.Pose(1000 + elapsed);
+    assert(settle.from == 0 && settle.to == 0 && settle.mix == 0 &&
+           settle.breathing == 1);
+  }
+  phases.Tick(4999, true);
+  assert(phases.Stretching());
+  phases.Tick(5000, true);
+  assert(!phases.Stretching() && phases.Pose(5000).breathing == 1);
+  // The 10-second cooldown starts after settling, not after the return fade.
+  phases.Tick(5001, false);
+  phases.Tick(14000, true);
+  phases.Tick(14999, true);
+  assert(!phases.Stretching());
+  phases.Tick(15000, true);
+  phases.Tick(15999, true);
+  assert(!phases.Stretching());
+  phases.Tick(16000, true);
+  assert(phases.Stretching());
 
   SleepyCatAnimation held;
   held.Start(0);
   held.Tick(0, true);
   held.Tick(1000, true);
-  held.Tick(3500, true);
+  held.Tick(5000, true);
   held.Tick(30000, true);
   assert(!held.Stretching());  // Stationary hover never retriggers.
   held.Tick(30001, false);
@@ -67,7 +107,7 @@ int main() {
   edge.Tick(1000, true, false);
   assert(edge.Stretching());
   edge.Tick(2000, false, false);  // Shape/occlusion moved, not the pointer.
-  edge.Tick(3500, true, false);
+  edge.Tick(5000, true, false);
   edge.Tick(30000, true, false);
   assert(!edge.Stretching());
   edge.Tick(31000, false, true);
@@ -79,7 +119,7 @@ int main() {
   delayed.Start(0);
   delayed.Tick(0, true);
   delayed.Tick(1000, true);
-  pose = delayed.Pose(2400);
+  pose = delayed.Pose(3900);
   assert(pose.from == 2 && pose.to == 3 && pose.mix > 0);
   delayed.Tick(50000, false);
   assert(!delayed.Stretching());
@@ -109,11 +149,11 @@ int main() {
   SleepyCatAnimation breathing;
   breathing.Start(100);
   assert(breathing.Pose(100).breathing == 1);
-  assert(std::abs(breathing.Pose(2100).breathing - 1.012f) < 0.000001f);
+  assert(std::abs(breathing.Pose(2100).breathing - 1.035f) < 0.000001f);
   assert(breathing.Pose(4100).breathing == 1);
   for (uint64_t t = 100; t < 20100; t += 33) {
     const float b = breathing.Pose(t).breathing;
-    assert(b >= 1 && b <= 1.012001f);
+    assert(b >= 1 && b <= 1.035001f);
   }
 
   const uint8_t pixels[] = {0,  0,  0,  0,   10, 20, 30, 127,

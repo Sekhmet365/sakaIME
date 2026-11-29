@@ -155,7 +155,7 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
   RGBA8 dimensions and decoded PBGRA pixels in Windows CI.
   TestPngSkinGeometry.py checks 2520 descriptor arithmetic scenarios at 100-300% DPI;
   actual DirectWrite text measurement and native hit testing still require UI QA.
-- Sleepy geometry: 720x240 canvas at 220 DIP wide, resting anchor y=211,
+- Sleepy geometry: 720x240 canvas at 250 DIP wide, resting anchor y=211,
   5-DIP overlap, panel top edge y=5 on 164-pixel-high slices; scale floor 0.25,
   source vertical inset 32, content padding 3 DIP, outer padding 6 DIP,
   minimum center 64 DIP and highlight cap 32 source pixels.
@@ -179,12 +179,21 @@ Animated skins currently apply only to non-fullscreen horizontal candidate layou
 - SleepyCatAnimation.h owns the UI-thread elapsed-time controller and tested PBGRA
   blending/alpha-hit helpers. Reuse the existing 33-ms timer. Candidate updates
   never restart the controller; animation never resizes or repositions the panel.
-- Default is sleeping, with a 4000-ms breathing cycle and 1.2% vertical expansion
+- Default is sleeping, with a 4000-ms breathing cycle and 3.5% vertical expansion
   around the existing source y=211 anchor. Ease the current breath to baseline over
-  the first 220 ms of stretching to avoid a scale snap. Character width and static geometry
-  remain unchanged; panel slices, highlight and text never receive this transform.
-- Continuous body hover for 1000 ms starts a 2500-ms smoothstep crossfade:
-  idle->1 at 0-220, 1->2 at 650-850, 2->3 at 1250-1480, 3->idle at 2050-2500 ms.
+  the first 220 ms of stretching to avoid a scale snap. Static character width is
+  250 DIP with the original aspect ratio. Panel height, padding, fonts and text
+  spacing are unchanged; slices, highlight and text never receive this transform.
+- maximumCharacterScaleY=1.035 reserves the complete enlarged character canvas once
+  in PngSkinLayout, including breathing/stretch bounds; no per-tick layout or resize.
+  Other skins default to 1. Draw and inverse alpha hit testing share CharacterRect,
+  so hover follows both the enlarged width and current breathing deformation.
+  Added reservation is above the frame and never increases frame-height settings.
+- Continuous body hover for 1000 ms starts a 4000-ms stretch. SleepyCatTiming
+  defines 800-ms entry, 2000-ms full-stretch hold, 800-ms return and 400-ms idle settle.
+  Short smoothstep crossfades: idle->1 at 0-220, 1->2 at 600-800,
+  2->3 at 2800-3000, 3->idle at 3400-3600 ms. Full pose 2 is held at
+  800-2800 ms; exact idle is held at 3600-4000 ms before breathing resumes.
   Delayed ticks select the current elapsed pose; no replay. Pointer departure does
   not interrupt stretching. Cooldown is 10000 ms after the logical finish time.
 - Mouse sampling is independent of candidate hover settings. Invert the same draw

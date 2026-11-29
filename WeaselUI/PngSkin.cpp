@@ -50,7 +50,7 @@ const PngSkinDescriptor& weasel::SleepyDescriptor() {
         {L"panel/panel_center.png", 897, 164},
         {L"panel/panel_right.png", 160, 164},
         {L"panel/candidate_highlight.png", 303, 124}}},
-      220,  // Character canvas width in DIPs; never stretched with the panel.
+      250,  // Character canvas width in DIPs; never stretched with the panel.
       211,  // Lower resting silhouette in the immutable idle canvas.
       5,    // Resting overlap with the panel's top gold border.
       5,    // Source top border of the center slice.
@@ -63,8 +63,9 @@ const PngSkinDescriptor& weasel::SleepyDescriptor() {
       1,
       24,
       16384,
-      4,   // Left source ends at x=167, before its transparent right gutter.
-      5};  // Exclude stray top-row artwork outside the actual left cap.
+      4,  // Left source ends at x=167, before its transparent right gutter.
+      5,  // Exclude stray top-row artwork outside the actual left cap.
+      1.035f};  // Fixed envelope for 3.5% breathing; no frame geometry changes.
   return descriptor;
 }
 

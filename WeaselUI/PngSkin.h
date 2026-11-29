@@ -41,6 +41,8 @@ struct PngSkinDescriptor {
   // Remove a transparent source gutter without changing original PNG bytes.
   UINT leftSliceTrimRight = 0;
   UINT leftSliceTrimTop = 0;
+  // Fixed reservation for the complete animated canvas; never varies per tick.
+  float maximumCharacterScaleY = 1;
   // Aggregate persistent pixel cap shared by both caches in each D2D.
   static constexpr size_t maximumDecodedBytes = 32 * 1024 * 1024;
 };
