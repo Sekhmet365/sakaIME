@@ -299,6 +299,14 @@ struct UIStyle {
   int baseline;
   int linespacing;
 
+  static constexpr AnimatedSkin DefaultAnimatedSkin() {
+#ifdef SAKAIME_SLEEPY_CAT_EDITION
+    return AnimatedSkin::SleepyCat;
+#else
+    return AnimatedSkin::Sakaban;
+#endif
+  }
+
   UIStyle()
       : font_face(),
         label_font_face(),
@@ -307,7 +315,7 @@ struct UIStyle {
         label_font_point(0),
         comment_font_point(0),
         candidate_abbreviate_length(0),
-        animated_skin(AnimatedSkin::Sakaban),
+        animated_skin(DefaultAnimatedSkin()),
         inline_preedit(false),
         display_tray_icon(false),
         ascii_tip_follow_cursor(false),

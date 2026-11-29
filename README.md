@@ -115,3 +115,40 @@ Rime 輸入法（不限於 Windows 平臺）功能、使用方法與配置相關
 技術交流，歡迎光臨 [Rime 代碼之家](https://github.com/rime/home)，或致信 Rime 開發者 <rimeime@gmail.com>
 
 謝謝！
+
+## SakaIME — Sleepy Cat Edition installer
+
+CI builds the Full Edition and Sleepy Cat Edition in separate Windows jobs from
+the same sources. The `SakaIME-SleepyCat-Setup` artifact contains
+`SakaIME-SleepyCat-Setup.exe`, including the engine, dictionaries, OpenCC data,
+Windows clients, upstream notices, and only the eight production Sleepy Cat PNGs
+and their manifests. No skin download or YAML edit is needed after installation.
+
+Fresh installs use Sleepy Cat with a horizontal candidate panel. The shared skin
+menu offers Sleepy Cat, Classic Weasel, and Use Configuration Default. Existing
+Classic/Sleepy preferences are honored. Sakaban/Tipsy preferences are left intact
+but ignored in this edition; those names in YAML also preserve inheritance.
+Missing global values select Sleepy Cat. Invalid schema values preserve the global
+selection. Missing/corrupt assets and unsupported layouts retain ordinary Weasel.
+The Full Edition keeps its existing defaults, choices, and asset packages.
+
+The editions share Weasel's TSF identity and installation keys: this is an upgrade,
+not a side-by-side IME. The existing installer detects prior Weasel/SakaIME installs,
+retains user data and language settings, and replaces the bundled binaries together.
+Close applications using the IME and reboot when requested, since loaded TSF DLLs
+may need replacement after restart. Existing user YAML/layout choices remain active.
+Automatic upstream update checks are disabled for this specialized installer;
+the existing manual upstream updater can replace it with upstream Weasel.
+
+For a local build, first follow the existing dependency/data preparation steps,
+initialize librime's recursive submodules for license collection, then run
+`set SAKAIME_EDITION=sleepy-cat` and `build.bat arm64 installer` in a developer
+command prompt. Preparation changes only generated `output` files and fails if
+offline dictionaries or upstream notices are missing. Use a separate clean build
+directory for Full Edition, or regenerate its data and set `SAKAIME_EDITION=full`
+before rebuilding. Never distribute a mixture of client/server binaries.
+
+CI validates artwork, animation timing, geometry, native edition defaults and
+registry/menu behavior, extracted installer contents, and preservation of user
+configuration/dictionaries/skins during a Full-to-Sleepy migration. Native UI
+appearance and interactions still need Windows UI QA.

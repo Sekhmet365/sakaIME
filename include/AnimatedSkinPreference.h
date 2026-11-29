@@ -16,10 +16,12 @@ inline std::optional<UIStyle::AnimatedSkin> ReadSkinPreference() {
   if (RegGetValueW(HKEY_CURRENT_USER, kSkinPreferenceKey, L"AnimatedSkin",
                    RRF_RT_REG_SZ, nullptr, value, &size) != ERROR_SUCCESS)
     return {};
+#ifndef SAKAIME_SLEEPY_CAT_EDITION
   if (wcscmp(value, L"sakaban") == 0)
     return UIStyle::AnimatedSkin::Sakaban;
   if (wcscmp(value, L"tipsy_couple") == 0)
     return UIStyle::AnimatedSkin::TipsyCouple;
+#endif
   if (wcscmp(value, L"sleepy_cat") == 0)
     return UIStyle::AnimatedSkin::SleepyCat;
   if (wcscmp(value, L"default") == 0)
@@ -29,10 +31,12 @@ inline std::optional<UIStyle::AnimatedSkin> ReadSkinPreference() {
 // Selection numbers are independent of enum values and menu command IDs.
 inline std::optional<int> SkinSelectionForCommand(UINT command) {
   switch (command) {
+#ifndef SAKAIME_SLEEPY_CAT_EDITION
     case ID_WEASELTRAY_SKIN_SAKABAN:
       return 0;
     case ID_WEASELTRAY_SKIN_TIPSY:
       return 1;
+#endif
     case ID_WEASELTRAY_SKIN_CLASSIC:
       return 2;
     case ID_WEASELTRAY_SKIN_SLEEPY_CAT:
@@ -44,6 +48,10 @@ inline std::optional<int> SkinSelectionForCommand(UINT command) {
   }
 }
 inline LSTATUS WriteSkinPreference(int selection) {
+#ifdef SAKAIME_SLEEPY_CAT_EDITION
+  if (selection == 0 || selection == 1)
+    return ERROR_INVALID_PARAMETER;
+#endif
   if (selection < -1 || selection > 3)
     return ERROR_INVALID_PARAMETER;
   if (selection == -1) {

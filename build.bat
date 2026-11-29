@@ -73,6 +73,14 @@ if defined DEVTOOLS_PATH set PATH=%DEVTOOLS_PATH%%PATH%
 
 set build_config=Release
 set build_option=/t:Build
+if "%SAKAIME_EDITION%" == "full" set build_option=/t:Rebuild
+set edition_nsis_option=
+if "%SAKAIME_EDITION%" == "sleepy-cat" (
+  set CL=%CL% /DSAKAIME_SLEEPY_CAT_EDITION
+  set edition_nsis_option=/DSAKAIME_SLEEPY_CAT_EDITION
+  rem Rebuild every communicating component when changing edition.
+  set build_option=/t:Rebuild
+)
 set build_boost=0
 set boost_build_variant=release
 set build_data=0
@@ -223,7 +231,12 @@ if %build_arm64% == 1 (
 )
 
 if %build_installer% == 1 (
+  if "%SAKAIME_EDITION%" == "sleepy-cat" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\PrepareSleepyCatEdition.ps1
+    if errorlevel 1 goto error
+  )
   "%ProgramFiles(x86)%"\NSIS\Bin\makensis.exe ^
+  %edition_nsis_option% ^
   /DWEASEL_VERSION=%WEASEL_VERSION% ^
   /DWEASEL_BUILD=%WEASEL_BUILD% ^
   /DPRODUCT_VERSION=%PRODUCT_VERSION% ^

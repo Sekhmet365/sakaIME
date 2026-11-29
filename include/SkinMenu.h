@@ -23,10 +23,13 @@ inline bool AddSkinSubmenu(HMENU parent) {
   OwnedMenu skins(::CreatePopupMenu());
   if (!skins.get())
     return false;
-  if (!::AppendMenuW(skins.get(), MF_STRING, ID_WEASELTRAY_SKIN_SAKABAN,
+  if (
+#ifndef SAKAIME_SLEEPY_CAT_EDITION
+      !::AppendMenuW(skins.get(), MF_STRING, ID_WEASELTRAY_SKIN_SAKABAN,
                      L"Sakaban") ||
       !::AppendMenuW(skins.get(), MF_STRING, ID_WEASELTRAY_SKIN_TIPSY,
                      L"Tipsy Couple") ||
+#endif
       !::AppendMenuW(skins.get(), MF_STRING, ID_WEASELTRAY_SKIN_SLEEPY_CAT,
                      L"Sleepy Cat") ||
       !::AppendMenuW(skins.get(), MF_STRING, ID_WEASELTRAY_SKIN_CLASSIC,

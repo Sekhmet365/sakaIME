@@ -22,10 +22,18 @@ Unicode true
 !define REG_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Weasel"
 
 ; The name of the installer
+!ifdef SAKAIME_SLEEPY_CAT_EDITION
+Name "SakaIME — Sleepy Cat Edition"
+!else
 Name "小狼毫 ${WEASEL_VERSION}"
+!endif
 
 ; The file to write
+!ifdef SAKAIME_SLEEPY_CAT_EDITION
+OutFile "archives\SakaIME-SleepyCat-Setup.exe"
+!else
 OutFile "archives\weasel-${PRODUCT_VERSION}-installer.exe"
+!endif
 
 VIProductVersion "${WEASEL_VERSION}.${WEASEL_BUILD}"
 VIAddVersionKey /LANG=2052 "ProductName" "小狼毫"
@@ -315,9 +323,15 @@ program_files:
     ${Endif}
   ${Endif}
 
+  !ifdef SAKAIME_SLEEPY_CAT_EDITION
+  SetOutPath "$INSTDIR\notices"
+  File /r "notices\*"
+  SetOutPath $INSTDIR
+  !endif
   File "WeaselSetup.exe"
   File "WeaselLanguageProfile.ps1"
   ; Production skin assets: preserve bytes and directory structure.
+  !ifndef SAKAIME_SLEEPY_CAT_EDITION
   SetOutPath "$INSTDIR\skins\tipsy_couple"
   File "..\skins\tipsy_couple\SHA256SUMS.txt"
   SetOutPath "$INSTDIR\skins\tipsy_couple\characters"
@@ -336,6 +350,7 @@ program_files:
   File "..\skins\tipsy_couple\animations\eyes\fox_halfclosed.png"
   File "..\skins\tipsy_couple\animations\eyes\dog_open.png"
   File "..\skins\tipsy_couple\animations\eyes\dog_halfclosed.png"
+  !endif
   ; Sleepy Cat static artwork only; original files are installed verbatim.
   SetOutPath "$INSTDIR\skins\sleepy_cat"
   File "..\skins\sleepy_cat\SHA256SUMS.static.txt"
@@ -388,7 +403,14 @@ program_files:
   WriteRegDWORD HKLM "${REG_UNINST_KEY}" "NoRepair" 1
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
+  !ifdef SAKAIME_SLEEPY_CAT_EDITION
+  WriteRegStr HKLM "${REG_UNINST_KEY}" "DisplayName" "SakaIME — Sleepy Cat Edition"
+  !endif
   ; run as user...
+  !ifdef SAKAIME_SLEEPY_CAT_EDITION
+  ; Complete the bundled deployment without the optional schema-selection wizard.
+  GoTo deploy_silently
+  !endif
   IfSilent deploy_silently
   ExecWait "$INSTDIR\WeaselDeployer.exe /install"
   GoTo deploy_done
@@ -409,6 +431,9 @@ program_files:
   Exec "$INSTDIR\WeaselServer.exe"
 
   ; option CheckForUpdates
+  !ifdef SAKAIME_SLEEPY_CAT_EDITION
+  Goto DisableAutoCheckUpdate
+  !endif
   IfSilent DisableAutoCheckUpdate
   MessageBox MB_YESNO|MB_ICONINFORMATION "$(AUTOCHKUPDATE)" IDYES EnableAutoCheckUpdate
   DisableAutoCheckUpdate:
