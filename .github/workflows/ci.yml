@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - '*'
+      - 'feature/sleepy-cat-skin'
     tags:
       - '[0-9]+.*'
   pull_request:
